@@ -6,6 +6,31 @@ import { Resolver, resolveTxt } from "node:dns/promises";
 // remembering "no record" for up to an hour after an earlier check.
 const PUBLIC_RESOLVERS = [["1.1.1.1", "1.0.0.1"], ["8.8.8.8", "8.8.4.4"], ["9.9.9.9"]];
 
+/**
+ * Asks the domain's authoritative nameservers directly, so a record that was just
+ * added or changed is seen immediately instead of after public caches expire.
+ */
+async function lookupTxtAtSource(name: string): Promise<string[][]> {
+  const labels = name.split(".");
+  const finder = new Resolver({ timeout: 4_000, tries: 1 });
+  finder.setServers(["1.1.1.1", "8.8.8.8"]);
+  for (let i = 1; i < labels.length - 1; i++) {
+    const zone = labels.slice(i).join(".");
+    const ns = await finder.resolveNs(zone).catch(() => [] as string[]);
+    if (ns.length === 0) continue;
+    const ips = (
+      await Promise.all(
+        ns.slice(0, 3).map((host) => finder.resolve4(host).catch(() => [] as string[])),
+      )
+    ).flat();
+    if (ips.length === 0) break;
+    const authoritative = new Resolver({ timeout: 4_000, tries: 2 });
+    authoritative.setServers(ips.slice(0, 4));
+    return authoritative.resolveTxt(name);
+  }
+  throw new Error("no nameservers");
+}
+
 async function lookupTxt(name: string): Promise<string[][]> {
   const attempts = PUBLIC_RESOLVERS.map(async (servers) => {
     const resolver = new Resolver({ timeout: 4_000, tries: 2 });
@@ -13,6 +38,7 @@ async function lookupTxt(name: string): Promise<string[][]> {
     return resolver.resolveTxt(name);
   });
   attempts.push(resolveTxt(name)); // the platform's resolver, in case outbound DNS is restricted
+  attempts.push(lookupTxtAtSource(name)); // the domain's own nameservers: no cached old values
   const results = await Promise.allSettled(attempts);
   const found = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
   if (found.length > 0) return found;
