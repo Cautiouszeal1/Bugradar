@@ -27,6 +27,29 @@ function removePidFile() {
   rmSync(PID_FILE, { force: true });
 }
 
+/** Plain-language next step for the queue errors people hit while setting up. */
+export function queueErrorHint(message: string): string | undefined {
+  const text = message.toLowerCase();
+  if (
+    text.includes("permission denied") ||
+    text.includes("invalid api key") ||
+    text.includes("jwt")
+  ) {
+    return "SUPABASE_SECRET_KEY isn't the secret key. Copy the sb_secret_ key from Supabase (Project Settings, API Keys) and run the setup again.";
+  }
+  if (text.includes("could not find the function") || text.includes("does not exist")) {
+    return "The database isn't set up. Run supabase/setup.sql in the Supabase SQL editor.";
+  }
+  if (
+    text.includes("fetch failed") ||
+    text.includes("enotfound") ||
+    text.includes("econnrefused")
+  ) {
+    return "Can't reach Supabase. Check this computer's internet connection and SUPABASE_URL.";
+  }
+  return undefined;
+}
+
 function log(message: string, details?: Record<string, unknown>) {
   console.log(JSON.stringify({ time: new Date().toISOString(), message, ...details }));
 }
@@ -82,10 +105,8 @@ async function main() {
     } catch (error) {
       idleErrors += 1;
       const backoff = Math.min(60_000, config.pollIntervalMs * 2 ** Math.min(idleErrors, 5));
-      log("queue error", {
-        error: error instanceof Error ? error.message : String(error),
-        retryInMs: backoff,
-      });
+      const message = error instanceof Error ? error.message : String(error);
+      log("queue error", { error: message, retryInMs: backoff, hint: queueErrorHint(message) });
       await sleep(backoff, undefined, { signal: shutdown.signal }).catch(() => undefined);
     }
   }

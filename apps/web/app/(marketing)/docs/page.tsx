@@ -3,12 +3,15 @@ import Link from "next/link";
 
 import { CRAWLER_TOKEN, REPOSITORY_VERIFICATION, VERIFICATION } from "@bugradar/shared";
 
+import { CopyButton } from "@/components/ui/client";
+
 export const metadata: Metadata = { title: "Documentation" };
 
 const TOC = [
   ["#getting-started", "Getting started"],
   ["#verification", "Verifying a domain"],
   ["#scans", "Scans"],
+  ["#run-scanner", "Running a scanner"],
   ["#site-checks", "Performance, SEO and security"],
   ["#code-checks", "Code checks"],
   ["#findings", "Findings"],
@@ -16,6 +19,22 @@ const TOC = [
   ["#crawler", "About the crawler"],
   ["#limits", "Limits"],
 ];
+
+const SCANNER_MAC_LINUX =
+  "curl -fsSL https://raw.githubusercontent.com/Cautiouszeal1/bugradar/main/scripts/scanner.sh | bash";
+const SCANNER_WINDOWS =
+  "irm https://raw.githubusercontent.com/Cautiouszeal1/bugradar/main/scripts/scanner.ps1 | iex";
+
+function Command({ value }: { value: string }) {
+  return (
+    <div className="my-4 flex items-start gap-2">
+      <span className="min-w-0 flex-1 rounded-[var(--radius-control)] border border-line bg-ink-950 px-3 py-2 font-mono text-xs break-all text-text">
+        {value}
+      </span>
+      <CopyButton value={value} />
+    </div>
+  );
+}
 
 export default function DocsPage() {
   return (
@@ -102,6 +121,35 @@ export default function DocsPage() {
         <p>
           You can cancel a running scan at any time. Scans that stop because of a temporary problem
           are retried automatically, up to three attempts.
+        </p>
+
+        <h2 id="run-scanner">Running a scanner</h2>
+        <p>
+          Scans are run by a scanner: a small program that opens your pages in a real browser. It
+          runs in Docker on any Mac, Windows PC or Linux computer, or on a server. Queued scans
+          start as soon as one is running, and it keeps scanning in the background while the
+          computer is on and online. One command sets it up: it checks Docker, asks for your
+          Supabase secret key (hidden as you type, saved only on that computer) and starts the
+          scanner in a locked-down container.
+        </p>
+        <p>
+          <strong>Mac or Linux:</strong> open Terminal and run
+        </p>
+        <Command value={SCANNER_MAC_LINUX} />
+        <p>
+          <strong>Windows 10 or 11:</strong> open PowerShell and run
+        </p>
+        <Command value={SCANNER_WINDOWS} />
+        <p>
+          Run the same command again to see whether the scanner is running. If Docker is missing,
+          the command tells you which version to install; Macs on macOS 12 need Docker Desktop
+          4.41.2. Give Docker about 2 GB of memory.
+        </p>
+        <p>
+          Phones and tablets, including Android, can&apos;t run the scanner, because it needs a
+          desktop browser engine in a container. Use them to start scans and read results while a
+          computer or server does the scanning. For scans around the clock, run the same command on
+          a small Linux server and add the egress firewall rules from the deployment guide.
         </p>
 
         <h2 id="site-checks">Performance, SEO and security headers</h2>

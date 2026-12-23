@@ -13,6 +13,17 @@ Status: private-beta MVP. What has and hasn't been verified is listed in
 
 BugRadar is not a penetration test, and automated checks can't find every bug.
 
+## Run a scanner
+
+Scans need a scanner running somewhere. On any Mac or Linux computer with Docker:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Cautiouszeal1/bugradar/main/scripts/scanner.sh | bash
+```
+
+On Windows (PowerShell): `irm https://raw.githubusercontent.com/Cautiouszeal1/bugradar/main/scripts/scanner.ps1 | iex`.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#3-scan-worker) for servers and the egress firewall.
+
 ## How it is built
 
 - `apps/web`: Next.js 16 (App Router) for the public site, sign-in and dashboard.

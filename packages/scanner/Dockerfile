@@ -12,7 +12,9 @@ COPY package.json package-lock.json* ./
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 COPY packages/scanner/package.json packages/scanner/
-RUN npm ci --workspace @bugradar/scanner --include-workspace-root
+# npm ci when a lockfile is committed; otherwise npm install with the pinned ranges.
+RUN if [ -f package-lock.json ]; then npm ci --workspace @bugradar/scanner --include-workspace-root; \
+    else npm install --no-audit --no-fund --workspace @bugradar/scanner --include-workspace-root; fi
 COPY tsconfig.base.json ./
 COPY packages/shared packages/shared
 COPY packages/scanner packages/scanner
@@ -32,7 +34,10 @@ COPY package.json package-lock.json* ./
 COPY apps/web/package.json apps/web/
 COPY packages/shared/package.json packages/shared/
 COPY packages/scanner/package.json packages/scanner/
-RUN npm ci --omit=dev --workspace @bugradar/scanner && npm cache clean --force
+COPY --from=build /app/package.json /app/package-lock.json* ./
+RUN if [ -f package-lock.json ]; then npm ci --omit=dev --workspace @bugradar/scanner; \
+    else npm install --omit=dev --no-audit --no-fund --workspace @bugradar/scanner; fi \
+    && npm cache clean --force
 COPY --from=build /app/packages/scanner/dist packages/scanner/dist
 USER pwuser
 CMD ["node", "packages/scanner/dist/main.js"]

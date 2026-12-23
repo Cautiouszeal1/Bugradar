@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
@@ -122,6 +123,12 @@ export function ScanProgress({ scanId, initial }: { scanId: string; initial: Sna
       </div>
       {snapshot.progress.currentUrl ? (
         <p className="mt-2 truncate font-mono text-xs text-faint">{snapshot.progress.currentUrl}</p>
+      ) : null}
+      {snapshot.status === "queued" && snapshot.progress.phase !== "retrying" ? (
+        <p className="mt-3 text-sm text-muted">
+          Scans start as soon as a scanner is running. If this stays queued, start one on any
+          computer with Docker: <Link href="/docs#run-scanner">set up a scanner</Link>.
+        </p>
       ) : null}
       {snapshot.progress.phase === "retrying" && snapshot.progress.lastError ? (
         <p className="mt-2 text-sm text-medium">

@@ -75,6 +75,38 @@ Any other Node 22 host works too: `npm run build --workspace @bugradar/web`, the
 
 ## 3. Scan worker
 
+### One-command setup (any Mac, Windows PC or Linux computer)
+
+```sh
+# macOS or Linux (Terminal)
+curl -fsSL https://raw.githubusercontent.com/Cautiouszeal1/bugradar/main/scripts/scanner.sh | bash
+```
+
+```powershell
+# Windows 10 or 11 (PowerShell)
+irm https://raw.githubusercontent.com/Cautiouszeal1/bugradar/main/scripts/scanner.ps1 | iex
+```
+
+The script checks Docker (and says which version to install; Docker Desktop
+4.41.2 is the newest for macOS 12), asks for the Supabase secret key with hidden
+input, checks the key against Supabase, writes `~/.bugradar-scanner/.env`
+readable only by the current user, downloads the prebuilt image
+`ghcr.io/cautiouszeal1/bugradar-scanner` (built by
+`.github/workflows/scanner-image.yml` for Intel and ARM) or builds it locally if
+the download is unavailable, and starts it with the same container hardening as
+below. Run the command again to see the status; `scanner.sh` (or `scanner.ps1`)
+in `~/.bugradar-scanner` also takes `start`, `stop`, `logs`, `update` and
+`uninstall`.
+
+A laptop has no egress firewall in front of the container, so the application
+checks are the only network layer there. That is fine for scanning your own
+sites; for a shared or always-on scanner, use a Linux server with the firewall
+rules below. Phones and tablets can't run the scanner.
+
+The GitHub package is private the first time the workflow publishes it. Make it
+public once (GitHub, Packages, bugradar-scanner, Package settings, Change
+visibility) so the scripts can download it without signing in.
+
 ### Build and run
 
 ```sh
