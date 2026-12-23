@@ -1,6 +1,23 @@
 import "server-only";
 
-import { resolveTxt } from "node:dns/promises";
+import { Resolver, resolveTxt } from "node:dns/promises";
+
+// Public resolvers queried directly: the hosting platform's own resolver can keep
+// remembering "no record" for up to an hour after an earlier check.
+const PUBLIC_RESOLVERS = [["1.1.1.1", "1.0.0.1"], ["8.8.8.8", "8.8.4.4"], ["9.9.9.9"]];
+
+async function lookupTxt(name: string): Promise<string[][]> {
+  const attempts = PUBLIC_RESOLVERS.map(async (servers) => {
+    const resolver = new Resolver({ timeout: 4_000, tries: 2 });
+    resolver.setServers(servers);
+    return resolver.resolveTxt(name);
+  });
+  attempts.push(resolveTxt(name)); // the platform's resolver, in case outbound DNS is restricted
+  const results = await Promise.allSettled(attempts);
+  const found = results.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
+  if (found.length > 0) return found;
+  throw new Error("not found");
+}
 
 import {
   findVerificationMetaTokens,
@@ -38,7 +55,7 @@ export async function runVerificationCheck(
     const name = verificationRecordName(site.hostname);
     try {
       const records = await Promise.race([
-        resolveTxt(name),
+        lookupTxt(name),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 8_000)),
       ]);
       if (txtRecordsContainToken(records, token)) return { ok: true };
