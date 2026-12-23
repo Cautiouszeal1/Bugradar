@@ -274,9 +274,18 @@ cmd_setup() {
   say "Find your secret key in Supabase: Project Settings → API Keys → Secret keys."
   say "It starts with sb_secret_. Paste it below; it stays hidden while you type."
   local supabase_url app_url key worker_id
-  supabase_url="$(ask "Supabase project URL" "$DEFAULT_SUPABASE_URL")"
-  supabase_url="${supabase_url%/}"
-  case "$supabase_url" in https://*) ;; *) fail "The Supabase URL must start with https://" ;; esac
+  say "First, press Return to keep the project URL shown in brackets."
+  while :; do
+    supabase_url="$(ask "Supabase project URL" "$DEFAULT_SUPABASE_URL")"
+    supabase_url="${supabase_url%/}"
+    case "$supabase_url" in
+      sb_*|eyJ*)
+        warn "That's a key, not the URL, so it was not saved. Press Return here; the key comes next."
+        warn "The key showed on screen: press Cmd+K (or run clear) afterwards to clear it." ;;
+      https://*) break ;;
+      *) warn "The Supabase URL starts with https://. Press Return to use the one in brackets." ;;
+    esac
+  done
   while :; do
     key="$(ask_secret "Supabase secret key")"
     key="$(printf '%s' "$key" | tr -d '[:space:]')"

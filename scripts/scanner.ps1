@@ -202,8 +202,17 @@ function Cmd-Setup {
   Step "2. Connecting to your Supabase project"
   Say "Find your secret key in Supabase: Project Settings > API Keys > Secret keys."
   Say "It starts with sb_secret_. Paste it below (right-click pastes); it stays hidden."
-  $supabaseUrl = (Ask "Supabase project URL" $DefaultSupabaseUrl).TrimEnd("/")
-  if (-not $supabaseUrl.StartsWith("https://")) { Fail "The Supabase URL must start with https://" }
+  Say "First, press Enter to keep the project URL shown in brackets."
+  while ($true) {
+    $supabaseUrl = (Ask "Supabase project URL" $DefaultSupabaseUrl).TrimEnd("/")
+    if ($supabaseUrl.StartsWith("sb_") -or $supabaseUrl.StartsWith("eyJ")) {
+      Warn "That's a key, not the URL, so it was not saved. Press Enter here; the key comes next."
+      Warn "The key showed on screen: run Clear-Host afterwards to clear it."
+      continue
+    }
+    if ($supabaseUrl.StartsWith("https://")) { break }
+    Warn "The Supabase URL starts with https://. Press Enter to use the one in brackets."
+  }
   while ($true) {
     $key = (Ask-Secret "Supabase secret key") -replace '\s', ''
     if (-not $key) { Warn "Nothing was pasted. Try again."; continue }
