@@ -13,8 +13,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <main className="mt-10 w-full max-w-sm">
         {!isSupabaseConfigured() ? (
           <Notice tone="warning" title="Supabase isn't connected" className="mb-6">
-            Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in
-            apps/web/.env.local, then restart the dev server.
+            {process.env.NODE_ENV === "production"
+              ? "Add NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY and SUPABASE_SECRET_KEY to this deployment's environment variables (on Vercel: Settings, Environment Variables), then redeploy."
+              : "Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY in apps/web/.env.local, then restart the dev server."}
           </Notice>
         ) : null}
         {children}
