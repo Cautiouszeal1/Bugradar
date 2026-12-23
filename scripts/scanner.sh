@@ -283,9 +283,9 @@ cmd_setup() {
   step "2. Connecting to your Supabase project"
   say "Find your secret key in Supabase: Project Settings → API Keys → Secret keys."
   say "It starts with sb_secret_. Paste it below; it stays hidden while you type."
-  local supabase_url app_url key worker_id
-  say "First, press Return to keep the project URL shown in brackets."
-  while :; do
+  local supabase_url="$DEFAULT_SUPABASE_URL" app_url="$DEFAULT_APP_URL" key worker_id
+  [ -z "${BUGRADAR_KEY:-}" ] && say "First, press Return to keep the project URL shown in brackets."
+  while [ -z "${BUGRADAR_KEY:-}" ] || [ -n "${BUGRADAR_ASK_URL:-}" ]; do
     supabase_url="$(ask "Supabase project URL" "$DEFAULT_SUPABASE_URL")"
     supabase_url="${supabase_url%/}"
     case "$supabase_url" in
@@ -296,8 +296,14 @@ cmd_setup() {
       *) warn "The Supabase URL starts with https://. Press Return to use the one in brackets." ;;
     esac
   done
+  local preset="${BUGRADAR_KEY:-}"
   while :; do
-    key="$(ask_secret "Supabase secret key")"
+    if [ -n "$preset" ]; then
+      key="$preset"; preset=""
+      say "Using the key from the command."
+    else
+      key="$(ask_secret "Supabase secret key")"
+    fi
     key="$(printf '%s' "$key" | tr -d '[:space:]')"
     case "$key" in
       "") warn "Nothing was pasted. Try again." ;;
@@ -311,11 +317,11 @@ cmd_setup() {
       *) warn "That doesn't look like a Supabase secret key (sb_secret_…)." ;;
     esac
   done
-  app_url="$(ask "BugRadar web address" "$DEFAULT_APP_URL")"
+  [ -z "${BUGRADAR_KEY:-}" ] && app_url="$(ask "BugRadar web address" "$DEFAULT_APP_URL")"
   app_url="${app_url%/}"
   worker_id="scanner-$(hostname -s 2>/dev/null | tr -cd 'A-Za-z0-9-' | cut -c1-40)-$(od -An -N3 -tx1 /dev/urandom | tr -d ' \n')"
   write_files "$supabase_url" "$key" "$app_url" "$worker_id"
-  key=""
+  key=""; unset BUGRADAR_KEY
   save_self
   ok "Settings saved in $ENV_FILE (only you can read it)"
 
