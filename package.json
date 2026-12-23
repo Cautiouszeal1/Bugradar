@@ -1,0 +1,43 @@
+{
+  "name": "bugradar",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BugRadar: find, explain, report and verify website issues in one workspace.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.18.0",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "dev:web": "npm run dev --workspace @bugradar/web",
+    "dev:worker": "npm run dev --workspace @bugradar/scanner",
+    "stop:worker": "node scripts/stop-worker.mjs",
+    "fixtures": "node tests/fixtures/server.mjs",
+    "scan:local": "npm run scan:local --workspace @bugradar/scanner --",
+    "build": "npm run build --workspace @bugradar/scanner && npm run build --workspace @bugradar/web",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tests/tsconfig.json",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:db": "node scripts/db-test.mjs",
+    "test:e2e": "playwright test --config tests/e2e/playwright.config.ts",
+    "check": "npm run typecheck && npm run lint && npm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@playwright/test": "1.61.0",
+    "@types/node": "^22.15.0",
+    "eslint": "^10.1.0",
+    "prettier": "3.8.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "^8.58.0",
+    "vitest": "^5.1.2"
+  }
+}

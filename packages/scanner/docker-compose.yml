@@ -1,0 +1,36 @@
+# Run the worker in a locked-down container:
+#   docker compose -f packages/scanner/docker-compose.yml up --build
+# Network egress restrictions (block private ranges and metadata services) must
+# still be applied at the host or cloud firewall level; see docs/DEPLOYMENT.md.
+services:
+  scanner:
+    build:
+      context: ../..
+      dockerfile: packages/scanner/Dockerfile
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      SCANNER_DEV_ALLOW_LOOPBACK: "false"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1536m
+    cpus: 1.5
+    pids_limit: 512
+    stop_grace_period: 45s
+    networks: [scan]
+    # Public resolvers, so internal hostnames never resolve. The host firewall
+    # allows DNS only to these addresses (docs/DEPLOYMENT.md).
+    dns: [1.1.1.1, 9.9.9.9]
+
+# A dedicated bridge with a fixed interface name, so host firewall rules can
+# target the worker's traffic (docs/DEPLOYMENT.md, "Egress firewall").
+networks:
+  scan:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-bugradar

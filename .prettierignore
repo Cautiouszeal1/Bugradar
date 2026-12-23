@@ -1,0 +1,10 @@
+node_modules
+.next
+dist
+coverage
+test-results
+playwright-report
+package-lock.json
+supabase/.branches
+supabase/.temp
+tests/fixtures/site

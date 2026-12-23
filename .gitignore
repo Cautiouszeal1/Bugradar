@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+
+# builds
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# env files (only the .env.example files are committed)
+.env
+.env.*
+!.env.example
+
+# test output
+scan-output/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+tests/.artifacts/
+
+# supabase local state
+supabase/.branches/
+supabase/.temp/
+
+# os / editors
+.DS_Store
+.vscode/
+.idea/
+*.log
+
+# Local fixture verification token
+tests/fixtures/.verification-token
+packages/scanner/.worker.pid

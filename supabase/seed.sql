@@ -1,0 +1,12 @@
+-- BugRadar seed data.
+--
+-- Intentionally empty: BugRadar never ships fabricated findings, metrics or
+-- scan results. Plan limits are created by the migrations because the app
+-- needs them in every environment.
+--
+-- To try the full flow locally, start the fixture site (`npm run fixtures`),
+-- sign up in the app, add http://localhost:4010 with
+-- VERIFICATION_DEV_ALLOW_LOOPBACK=true and SCANNER_DEV_ALLOW_LOOPBACK=true,
+-- verify it with the HTML file method (the fixture site serves the file you
+-- paste into tests/fixtures/site/bugradar-verification.html) and run a scan.
+select 1;

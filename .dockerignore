@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/dist
+**/.env
+**/.env.*
+!**/.env.example
+.git
+coverage
+test-results
+playwright-report
+tests/.artifacts
+scan-output

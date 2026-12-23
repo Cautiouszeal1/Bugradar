@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:system-ui,sans-serif;margin:0;color:#1a1a1a;background:#fff;line-height:1.5}main,header,footer{max-width:40rem;margin:0 auto;padding:1rem}nav a{display:inline-block;padding:12px 8px;color:#0b3d91}.fixture{background:#fff4cc;padding:.5rem 1rem;margin:0}input,button{font-size:1rem;padding:8px 12px;margin:4px 0}</style><title>Healthy fixture home</title></head>
+<body><p class="fixture">BugRadar test fixture. Sample page for automated tests, not a real website.</p>
+<header><nav aria-label="Main"><a href="/healthy/index.html">Home</a> <a href="/healthy/about.html">About</a></nav></header>
+<main><h1>Healthy page</h1><p>This page has no known issues. It is used to check that BugRadar does not report false findings.</p>
+<h2>Contact form</h2>
+<form action="/healthy/index.html" method="get"><label for="name">Your name</label><br><input id="name" name="name" type="text" autocomplete="name"><br><button type="submit">Send</button></form>
+<img src="/img/ok.png" alt="A transparent test image" width="1" height="1">
+<script>fetch("/api/data").then(function (r) { return r.json(); });</script>
+</main><footer><p>Fixture footer</p></footer></body></html>

@@ -1,0 +1,18 @@
+{
+  "name": "@bugradar/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Domain types, schemas, safety utilities and report generators shared by the BugRadar web app and scanner.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "zod": "^4.1.0"
+  }
+}

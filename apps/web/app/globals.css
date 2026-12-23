@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/*
+  BugRadar design tokens
+  - Navy "scope" base, light neutral text.
+  - Severity colours carry meaning only: critical red, high orange, medium
+    amber, low blue, info slate, resolved green. The brand accent is a
+    periwinkle "signal" so it never competes with severity.
+  - Atkinson Hyperlegible: evidence (URLs, selectors, stack traces) must be
+    read exactly, so look-alike characters stay distinct.
+*/
+@theme {
+  --color-ink-950: #070d1a;
+  --color-ink-900: #0b1426;
+  --color-ink-850: #0f1b31;
+  --color-ink-800: #142240;
+  --color-ink-700: #1c2d50;
+  --color-line: #22314d;
+  --color-line-strong: #31446b;
+  --color-text: #e7ecf4;
+  --color-muted: #a3afc4;
+  --color-faint: #7787a1;
+  --color-signal: #a5a8ff;
+  --color-signal-strong: #8387fa;
+  --color-critical: #ff6369;
+  --color-high: #ff9750;
+  --color-medium: #f6c343;
+  --color-low: #7fb0ff;
+  --color-info: #9aa8bd;
+  --color-resolved: #4ad690;
+
+  --font-sans:
+    var(--font-atkinson), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-atkinson-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --radius-panel: 14px;
+  --radius-control: 9px;
+
+  --animate-sweep: sweep 7s linear infinite;
+  @keyframes sweep {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-ink-950 text-text antialiased;
+    font-feature-settings: "kern" 1;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--color-signal) 35%, transparent);
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+  }
+}
+
+@layer components {
+  .prose-docs h2 {
+    @apply mt-12 mb-3 text-2xl font-bold tracking-tight text-text;
+  }
+  .prose-docs h3 {
+    @apply mt-8 mb-2 text-lg font-semibold text-text;
+  }
+  .prose-docs p,
+  .prose-docs li {
+    @apply leading-7 text-muted;
+  }
+  .prose-docs ul {
+    @apply my-3 list-disc space-y-1 pl-6;
+  }
+  .prose-docs ol {
+    @apply my-3 list-decimal space-y-1 pl-6;
+  }
+  .prose-docs code {
+    @apply rounded bg-ink-800 px-1.5 py-0.5 text-[0.9em] text-text;
+  }
+  .prose-docs a {
+    @apply text-signal underline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

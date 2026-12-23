@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{font-family:system-ui,sans-serif;margin:0;color:#1a1a1a;background:#fff;line-height:1.5}main,header,footer{max-width:40rem;margin:0 auto;padding:1rem}nav a{display:inline-block;padding:12px 8px;color:#0b3d91}.fixture{background:#fff4cc;padding:.5rem 1rem;margin:0}</style><title>Private address fixture</title></head>
+<body><p class="fixture">BugRadar test fixture. Sample page for automated tests, not a real website.</p><main><h1>Private address fixture</h1>
+<p>This page references an internal service and a cloud metadata address.</p><img src="{{SECRET_ORIGIN}}/pixel.png" alt="Internal pixel" width="1" height="1"><script>fetch("http://169.254.169.254/latest/meta-data/").catch(function () {});</script><p><a href="http://169.254.169.254/latest/meta-data/">Metadata link</a></p>
+</main></body></html>
