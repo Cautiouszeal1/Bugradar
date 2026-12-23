@@ -46,12 +46,17 @@ export async function checkVerification(
   }
 
   const admin = createSupabaseAdminClient();
-  const { data: allowed } = await admin.rpc("consume_rate_limit", {
+  const { data: allowed, error: limitError } = await admin.rpc("consume_rate_limit", {
     p_bucket: "verification_check",
     p_subject: user.id,
     p_window_seconds: 600,
     p_max: 60,
   });
+  if (limitError)
+    return {
+      ok: false,
+      message: `The server couldn't use SUPABASE_SECRET_KEY (${limitError.message}). In Vercel, check that it is the sb_secret_ key from Supabase (Project Settings, API Keys) with no extra spaces, then redeploy.`,
+    };
   if (allowed !== true)
     return {
       ok: false,
