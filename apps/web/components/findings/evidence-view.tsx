@@ -9,8 +9,66 @@ const KIND_LABEL: Record<string, string> = {
   dom: "Page structure",
   accessibility: "Accessibility",
   performance: "Performance",
+  code: "Code",
   other: "Other",
 };
+
+interface AdvisoryDetail {
+  id?: unknown;
+  aliases?: unknown;
+  severity?: unknown;
+  summary?: unknown;
+  url?: unknown;
+  fixed?: unknown;
+}
+
+/** Known-vulnerability advisories behind a dependency finding, with links to the advisory. */
+function Advisories({ items }: { items: AdvisoryDetail[] }) {
+  return (
+    <ul className="divide-y divide-line border-t border-line">
+      {items.slice(0, 20).map((a, index) => {
+        const id = typeof a.id === "string" ? a.id : `Advisory ${index + 1}`;
+        const url = typeof a.url === "string" && a.url.startsWith("https://") ? a.url : null;
+        const aliases = Array.isArray(a.aliases)
+          ? a.aliases.filter((x): x is string => typeof x === "string")
+          : [];
+        const fixed = Array.isArray(a.fixed)
+          ? a.fixed.filter((x): x is string => typeof x === "string")
+          : [];
+        return (
+          <li key={id} className="space-y-1 px-4 py-3 text-xs">
+            <p className="flex flex-wrap items-center gap-2">
+              {url ? (
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-signal hover:underline"
+                >
+                  {id}
+                </a>
+              ) : (
+                <span className="font-mono text-text">{id}</span>
+              )}
+              {aliases.length ? (
+                <span className="font-mono text-faint">{aliases.join(", ")}</span>
+              ) : null}
+              {typeof a.severity === "string" ? (
+                <span className="text-muted">({a.severity})</span>
+              ) : null}
+            </p>
+            {typeof a.summary === "string" && a.summary ? (
+              <p className="text-text">{a.summary}</p>
+            ) : null}
+            <p className="text-faint">
+              {fixed.length ? `Fixed in ${fixed.join(", ")}` : "No fixed version listed"}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /** Evidence is stored redacted; React escapes all text, so content from scanned sites can't inject markup. */
 export function EvidenceList({ evidence }: { evidence: EvidenceRow[] }) {
@@ -58,6 +116,9 @@ export function EvidenceList({ evidence }: { evidence: EvidenceRow[] }) {
           <p className="px-4 py-3 font-mono text-xs break-words whitespace-pre-wrap text-text">
             {item.summary}
           </p>
+          {Array.isArray(item.redacted_details?.advisories) ? (
+            <Advisories items={item.redacted_details.advisories as AdvisoryDetail[]} />
+          ) : null}
           {item.redacted_details ? (
             <details className="border-t border-line px-4 py-2">
               <summary className="cursor-pointer text-xs text-faint hover:text-text">

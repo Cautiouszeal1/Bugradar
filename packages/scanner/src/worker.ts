@@ -8,6 +8,7 @@ import type { EngineSettings } from "./config";
 import { runScan } from "./engine/scan-engine";
 import type { CollectedFinding, ScanOutput, ScanProgress, ScanTarget } from "./engine/types";
 import type { ClaimedJob, SupabaseQueue } from "./queue/supabase-queue";
+import { type RepositoryTarget, runRepositoryScan } from "./repository/scan";
 
 const jobConfigSchema = z.object({
   origin: z.string().regex(/^https?:\/\//),
@@ -20,7 +21,31 @@ const jobConfigSchema = z.object({
   targetMetadata: z.record(z.string(), z.unknown()).optional(),
 });
 
+const repositoryConfigSchema = z.object({
+  repositoryId: z.uuid(),
+  provider: z.literal("github"),
+  owner: z.string().regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/),
+  name: z
+    .string()
+    .regex(/^[A-Za-z0-9._-]{1,100}$/)
+    .refine((n) => n !== "." && n !== ".."),
+  targetFingerprint: z.string().optional(),
+  targetDetector: z.string().optional(),
+});
+
 export type Logger = (message: string, details?: Record<string, unknown>) => void;
+
+export function repositoryTargetFromJob(job: ClaimedJob): RepositoryTarget {
+  const config = repositoryConfigSchema.parse(job.config);
+  return {
+    scanId: job.scanId,
+    repositoryId: config.repositoryId,
+    owner: config.owner,
+    name: config.name,
+    targetFingerprint: config.targetFingerprint,
+    targetDetector: config.targetDetector,
+  };
+}
 
 export function targetFromJob(job: ClaimedJob): ScanTarget {
   const config = jobConfigSchema.parse(job.config);
@@ -39,7 +64,12 @@ export function targetFromJob(job: ClaimedJob): ScanTarget {
 }
 
 /** Uploads screenshots, fills in storage paths and drops anything invalid. */
-async function prepareFindings(job: ClaimedJob, output: ScanOutput, queue: JobQueue, log: Logger) {
+async function prepareFindings(
+  job: ClaimedJob,
+  output: Pick<ScanOutput, "screenshots" | "findings">,
+  queue: JobQueue,
+  log: Logger,
+) {
   const paths = new Map<string, string>();
   for (const [key, data] of output.screenshots) {
     const path = `${job.userId}/${job.websiteId}/${job.scanId}/${key}.jpg`;
@@ -82,6 +112,7 @@ export type JobQueue = Pick<
   | "recordPages"
   | "upsertFindings"
   | "finalizeVerification"
+  | "finalizeRepositoryScan"
   | "uploadEvidence"
   | "removeEvidence"
 >;
@@ -115,6 +146,12 @@ export async function processJob(
   }, options.heartbeatMs ?? 20_000);
 
   try {
+    if (job.kind === "repository") {
+      await processRepositoryJob(job, queue, settings, log, controller.signal, (p) => {
+        progress = p;
+      });
+      return;
+    }
     const target = targetFromJob(job);
     log("scan started", {
       scanId: job.scanId,
@@ -207,4 +244,92 @@ export async function processJob(
     clearInterval(heartbeat);
     shutdown.removeEventListener("abort", onShutdown);
   }
+}
+
+async function processRepositoryJob(
+  job: ClaimedJob,
+  queue: JobQueue,
+  settings: EngineSettings,
+  log: Logger,
+  signal: AbortSignal,
+  onProgress: (p: ScanProgress) => void,
+): Promise<void> {
+  const target = repositoryTargetFromJob(job);
+  log("code check started", {
+    scanId: job.scanId,
+    repository: `${target.owner}/${target.name}`,
+    attempt: job.attempt,
+  });
+  const output = await runRepositoryScan(target, settings, { signal, onProgress, log });
+
+  const reason = signal.aborted ? String(signal.reason) : null;
+  if (reason === "lease_lost") {
+    log("lease lost; another worker owns this job now", { scanId: job.scanId });
+    return;
+  }
+  if (reason === "shutdown") {
+    await queue.fail(
+      job.jobId,
+      "WORKER_SHUTDOWN",
+      "The worker stopped during the code check; it will be retried.",
+      true,
+    );
+    return;
+  }
+  if (reason === "cancelled") {
+    await queue.complete(job.jobId, "cancelled", output.summary, "Cancelled by the user.");
+    return;
+  }
+  if (output.status === "failed") {
+    // Not-found and invalid-archive errors won't change on a retry; network errors might.
+    const retryable = output.fatal?.code === "REPOSITORY_DOWNLOAD_FAILED";
+    await queue.fail(
+      job.jobId,
+      output.fatal?.code ?? "CODE_CHECK_FAILED",
+      output.fatal?.message ?? "The code check failed.",
+      retryable,
+    );
+    log("code check failed", { scanId: job.scanId, code: output.fatal?.code });
+    return;
+  }
+
+  const findings = await prepareFindings(
+    job,
+    { screenshots: new Map(), findings: output.findings },
+    queue,
+    log,
+  );
+  const counts = await queue.upsertFindings(job.scanId, findings);
+  if (counts.stalePaths.length > 0)
+    await queue
+      .removeEvidence(counts.stalePaths)
+      .catch((error) => log("evidence cleanup failed", { error: String(error) }));
+  const finalized = await queue.finalizeRepositoryScan(
+    job.scanId,
+    output.filesComplete,
+    output.dependenciesChecked,
+  );
+  await queue.complete(
+    job.jobId,
+    output.status === "partial" ? "partial" : "completed",
+    {
+      ...output.summary,
+      findingsCreated: counts.created,
+      findingsUpdated: counts.updated,
+      findingsResolved: finalized.resolved,
+      ...(job.targetFindingId
+        ? {
+            verification: { findingId: job.targetFindingId, reproduced: output.reproduced ?? null },
+          }
+        : {}),
+    },
+    output.summary.notes?.length ? output.summary.notes.join(" ") : undefined,
+  );
+  log("code check finished", {
+    scanId: job.scanId,
+    status: output.status,
+    findings: findings.length,
+    resolved: finalized.resolved,
+    verification: finalized.verification,
+  });
 }

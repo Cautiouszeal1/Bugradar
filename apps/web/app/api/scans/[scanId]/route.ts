@@ -21,13 +21,14 @@ export async function GET(_request: Request, { params }: { params: Promise<{ sca
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase
     .from("scans")
-    .select("status, progress, config")
+    .select("status, kind, progress, config")
     .eq("id", scanId)
     .maybeSingle();
   if (!data) return json({ error: { code: "NOT_FOUND", message: "Scan not found." } }, 404);
   const config = (data.config ?? {}) as { maxPages?: number };
   return json({
     status: data.status,
+    kind: data.kind,
     progress: data.progress ?? {},
     maxPages: config.maxPages ?? 25,
   });

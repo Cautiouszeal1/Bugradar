@@ -237,9 +237,15 @@ docs/                 Architecture, detection matrix, deployment, testing, build
 - Single-page apps that never change the URL are tested as one page.
 - Automated accessibility checks cover only part of WCAG; manual review is still
   needed for conformance.
-- Coming later, and marked as such in the app: Lighthouse metrics, scheduled
-  monitoring, email notifications and delivery, team workspaces, GitHub and other
-  integrations, repository checks, AI explanations and paid plans.
+- Performance numbers are BugRadar's own lab measurements (desktop size, no
+  throttling), not Lighthouse or field data; phones on mobile data are usually
+  slower.
+- Code checks read public GitHub repositories only, and Maven/Gradle projects
+  aren't supported. Code-pattern findings are pattern matches to review, not
+  proven vulnerabilities.
+- Coming later, and marked as such in the app: private repositories through a
+  GitHub App, scheduled monitoring, email notifications and delivery, team
+  workspaces, Slack/Jira/Linear integrations, AI explanations and paid plans.
 
 ## Documentation
 

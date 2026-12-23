@@ -37,6 +37,7 @@ const EVENT_LABEL: Record<string, string> = {
   created: "First detected",
   status_changed: "Status changed",
   reopened: "Reopened",
+  resolved_not_seen: "Resolved: no longer found",
   verification_requested: "Fix verification requested",
   verification_passed: "Fix verified",
   verification_failed: "Fix verification: still present",
@@ -52,7 +53,10 @@ export default async function FindingPage({ params }: { params: Promise<{ findin
     getFindingDetails(findingId),
     getWebsite(finding.website_id),
   ]);
-  const verified = website?.verification_status === "verified";
+  const codeFinding = finding.category === "repository";
+  // Code findings are re-checked by a code check of their repository, which
+  // doesn't depend on the website's domain verification.
+  const verified = codeFinding || website?.verification_status === "verified";
   const activeVerification = details.verifications.find((s) =>
     ["queued", "running", "cancel_requested"].includes(s.status),
   );
@@ -83,6 +87,7 @@ export default async function FindingPage({ params }: { params: Promise<{ findin
             scanId={activeVerification.id}
             initial={{
               status: activeVerification.status,
+              kind: activeVerification.kind,
               progress: activeVerification.progress ?? {},
               maxPages: 1,
             }}
@@ -99,7 +104,7 @@ export default async function FindingPage({ params }: { params: Promise<{ findin
               <DataList
                 items={[
                   [
-                    "Affected URL",
+                    codeFinding ? "File on GitHub" : "Affected URL",
                     <a
                       key="u"
                       href={finding.url}
@@ -111,10 +116,14 @@ export default async function FindingPage({ params }: { params: Promise<{ findin
                     </a>,
                   ],
                   ["Detection method", detectorMethod(finding.detector)],
-                  [
-                    "Browser and viewport",
-                    [finding.browser, finding.viewport].filter(Boolean).join(", ") || "—",
-                  ],
+                  ...(codeFinding
+                    ? []
+                    : ([
+                        [
+                          "Browser and viewport",
+                          [finding.browser, finding.viewport].filter(Boolean).join(", ") || "—",
+                        ],
+                      ] as Array<[string, string]>)),
                   ["First seen", formatDateTime(finding.first_seen_at)],
                   [
                     "Last seen",
@@ -201,8 +210,9 @@ export default async function FindingPage({ params }: { params: Promise<{ findin
             <PanelHeader title="Verify fix" />
             <div className="space-y-3 p-5 text-sm">
               <p className="text-muted">
-                Re-test only this page to see whether the issue is gone. It counts against your
-                daily verification scans.
+                {codeFinding
+                  ? "Runs a new code check of the repository to see whether the issue is gone. It counts against your daily code checks."
+                  : "Re-test only this page to see whether the issue is gone. It counts against your daily verification scans."}
               </p>
               {!verified ? (
                 <Notice tone="warning">
@@ -210,7 +220,11 @@ export default async function FindingPage({ params }: { params: Promise<{ findin
                 </Notice>
               ) : null}
               {verifying ? (
-                <p className="text-muted">A verification scan is already queued or running.</p>
+                <p className="text-muted">
+                  {codeFinding
+                    ? "A code check is already queued or running."
+                    : "A verification scan is already queued or running."}
+                </p>
               ) : null}
               <VerifyFixForm
                 findingId={finding.id}

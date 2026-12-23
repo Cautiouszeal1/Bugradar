@@ -81,6 +81,20 @@ export default async function BillingPage() {
                 used={usage.verificationScansToday}
                 limit={usage.limits.max_verification_scans_per_day}
               />
+              {usage.limits.max_repositories !== undefined ? (
+                <Meter
+                  label="Connected repositories"
+                  used={usage.repositories ?? 0}
+                  limit={usage.limits.max_repositories}
+                />
+              ) : null}
+              {usage.limits.max_repository_scans_per_day !== undefined ? (
+                <Meter
+                  label="Code checks in the last 24 hours"
+                  used={usage.repositoryScansToday ?? 0}
+                  limit={usage.limits.max_repository_scans_per_day}
+                />
+              ) : null}
             </div>
           </Panel>
           <Panel>

@@ -11,6 +11,8 @@ import {
   StartScanForm,
   WebsiteSettingsForm,
 } from "@/components/forms/website-forms";
+import { RepositoryPanel } from "@/components/repositories/repository-panel";
+import { PerformancePanel, SecurityPanel, SeoPanel } from "@/components/scans/check-summaries";
 import { ScanProgress } from "@/components/scans/scan-progress";
 import { ScanTable } from "@/components/scans/scan-table";
 import { DataList, PageHeader, Panel, PanelHeader } from "@/components/ui/primitives";
@@ -20,6 +22,7 @@ import {
   getLatestVerification,
   getWebsite,
   listFindings,
+  listRepositories,
   listScans,
 } from "@/lib/data";
 import { formatDateTime, timeAgo } from "@/lib/utils";
@@ -38,10 +41,11 @@ export default async function WebsitePage({ params }: { params: Promise<{ websit
   if (!uuidSchema.safeParse(websiteId).success) notFound();
   const website = await getWebsite(websiteId);
   if (!website) notFound();
-  const [verification, scans, findings] = await Promise.all([
+  const [verification, scans, findings, repositories] = await Promise.all([
     getLatestVerification(websiteId),
-    listScans({ websiteId, limit: 20 }),
+    listScans({ websiteId, limit: 30 }),
     listFindings({ website: websiteId, status: "active" }),
+    listRepositories(websiteId),
   ]);
   const verified = website.verification_status === "verified";
   const active = scans.find((s) => ["queued", "running", "cancel_requested"].includes(s.status));
@@ -82,6 +86,7 @@ export default async function WebsitePage({ params }: { params: Promise<{ websit
             scanId={active.id}
             initial={{
               status: active.status,
+              kind: active.kind,
               progress: active.progress ?? {},
               maxPages: Number(active.config?.maxPages ?? 25),
             }}
@@ -150,6 +155,36 @@ export default async function WebsitePage({ params }: { params: Promise<{ websit
           </Panel>
         </div>
       ) : null}
+
+      {verified && latestDone ? (
+        latestDone.summary?.security ||
+        latestDone.summary?.performance ||
+        latestDone.summary?.seo ? (
+          <div className="mt-6 grid gap-6 lg:grid-cols-3 *:min-w-0">
+            {latestDone.summary.performance ? (
+              <PerformancePanel summary={latestDone.summary.performance} />
+            ) : null}
+            {latestDone.summary.security ? (
+              <SecurityPanel summary={latestDone.summary.security} />
+            ) : null}
+            {latestDone.summary.seo ? <SeoPanel summary={latestDone.summary.seo} /> : null}
+          </div>
+        ) : (
+          <p className="mt-6 text-sm text-muted">
+            The latest scan ran before performance, security-header and SEO checks were added. Start
+            a new scan to see them.
+          </p>
+        )
+      ) : null}
+
+      <div className="mt-6">
+        <RepositoryPanel
+          websiteId={website.id}
+          repositories={repositories}
+          scans={scans}
+          scanActive={Boolean(active)}
+        />
+      </div>
 
       <Panel className="mt-6">
         <PanelHeader title="Scan history" />

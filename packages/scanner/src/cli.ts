@@ -3,15 +3,22 @@
 //
 //   npm run scan:local -- http://localhost:4010 --allow-loopback --ports 4010 --max-pages 15
 //   npm run scan:local -- https://your-site.example --authorized
+//   npm run scan:local -- --repo your-org/your-repo --authorized   (code check)
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { isLoopbackHostname, SEVERITY_LABEL, SEVERITY_RANK } from "@bugradar/shared";
+import {
+  isLoopbackHostname,
+  parseRepositoryInput,
+  SEVERITY_LABEL,
+  SEVERITY_RANK,
+} from "@bugradar/shared";
 
 import { loadScannerConfig, parsePorts } from "./config";
 import { runScan } from "./engine/scan-engine";
+import { runRepositoryScan } from "./repository/scan";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -23,13 +30,17 @@ const { values, positionals } = parseArgs({
     "no-external": { type: "boolean", default: false },
     "ignore-robots": { type: "boolean", default: false },
     authorized: { type: "boolean", default: false },
+    repo: { type: "string" },
     help: { type: "boolean", default: false },
   },
 });
 
+if (values.repo) await codeCheck(values.repo);
+
 const url = positionals[0];
 if (values.help || !url) {
   console.log(`Usage: npm run scan:local -- <url> [options]
+       npm run scan:local -- --repo <owner/name> --authorized
 
   --max-pages <n>     pages to test (default SCANNER_MAX_PAGES or 25)
   --out <dir>         output folder (default ./scan-output)
@@ -39,6 +50,8 @@ if (values.help || !url) {
   --ignore-robots     do not apply robots.txt (only for sites you own)
   --authorized        required for anything but localhost: confirms you own
                       the site or have written permission to test it
+  --repo <owner/name> run a code check of a public GitHub repository instead
+                      (needs --authorized: confirms it's your repository)
 
 Only scan websites you own or are authorized to test.`);
   process.exit(url ? 0 : 1);
@@ -129,3 +142,54 @@ for (const f of [...output.findings].sort(
   console.log(`  [${SEVERITY_LABEL[f.severity].padEnd(8)}] ${f.title}  (${f.detector}, ${f.url})`);
 }
 console.log(`\nDetails written to ${outDir}`);
+
+/** Code check of one public GitHub repository, results written like a scan. */
+async function codeCheck(input: string): Promise<never> {
+  const repo = parseRepositoryInput(input);
+  if (!repo) {
+    console.error(`Not a GitHub repository: ${input}. Use owner/name.`);
+    process.exit(2);
+  }
+  if (!values.authorized) {
+    console.error(
+      `Refusing to check ${repo.owner}/${repo.name}. Add --authorized to confirm it's your repository or you have permission to test it.`,
+    );
+    process.exit(2);
+  }
+  const config = loadScannerConfig();
+  const output = await runRepositoryScan(
+    { scanId: "local", repositoryId: "00000000-0000-4000-8000-000000000000", ...repo },
+    config.engine,
+    {
+      onProgress: (p) =>
+        process.stdout.write(
+          `\r${p.phase.padEnd(22)} ${p.filesScanned ?? 0} files, ${p.findings} findings   `,
+        ),
+    },
+  );
+  process.stdout.write("\n");
+  const outDir = resolve(values.out ?? "scan-output");
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(join(outDir, "findings.json"), JSON.stringify(output.findings, null, 2));
+  writeFileSync(
+    join(outDir, "summary.json"),
+    JSON.stringify(
+      { status: output.status, fatal: output.fatal, summary: output.summary },
+      null,
+      2,
+    ),
+  );
+  if (output.fatal) console.log(`Stopped: ${output.fatal.message}`);
+  const r = output.summary.repository;
+  if (r)
+    console.log(
+      `Code check ${output.status}: ${r.filesScanned} files, ${Object.values(r.dependencies).reduce((a, b) => a + b, 0)} dependencies, ${r.vulnerablePackages} vulnerable, ${r.secrets} possible secrets, ${r.codeIssues + r.workflowIssues} code/workflow issues.`,
+    );
+  for (const n of output.summary.notes ?? []) console.log(`Note: ${n}`);
+  for (const f of [...output.findings].sort(
+    (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity],
+  ))
+    console.log(`  [${SEVERITY_LABEL[f.severity].padEnd(8)}] ${f.title}  (${f.detector})`);
+  console.log(`\nDetails written to ${outDir}`);
+  process.exit(output.status === "failed" ? 1 : 0);
+}

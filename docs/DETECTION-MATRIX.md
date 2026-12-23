@@ -8,8 +8,8 @@ column stored on each finding.
   wrong; `informational` = advisory.
 - **Severity** is a default. Context raises or lowers it (for example a failure on
   the start page is treated as more severe than the same failure on a deep page).
-- Statuses: **MVP** = implemented now; **Phase 2/3** = planned, shown as "Coming
-  later" in the product; **By design** = intentionally not done.
+- Statuses: **MVP**/**implemented** = available now; **Phase 2/3** = planned,
+  shown as "Coming later" in the product; **By design** = intentionally not done.
 
 Viewports used for layout checks: 375×812, 390×844, 768×1024 and 1440×900
 (configurable per scan).
@@ -91,29 +91,115 @@ Every accessibility finding states that automated checks cover only part of WCAG
 and that a manual review is still needed. axe "incomplete" results (needs review)
 are not turned into findings.
 
-## F. Performance and SEO (`performance`, `seo`) — Phase 2
+## F. Performance (`performance`) — implemented
 
-Lighthouse metrics (LCP, CLS, INP), large and render-blocking resources, missing
-title/description, canonical issues, sitemap/robots availability, structured data
-and Open Graph metadata. **Not implemented.**
+Lab measurements in BugRadar's Chromium at 1440×900, read right after load
+(before axe and viewport changes), no network or CPU throttling. Thresholds are
+Google's Core Web Vitals. The per-page 0–100 score uses Lighthouse's log-normal
+curve shape (FCP 10%, LCP 25%, TBT 30%, CLS 25%, renormalised over measured
+metrics); it is BugRadar's own lab score, not a Lighthouse score.
 
-## G. Security posture (`security`) — Phase 3, passive only
+| Detector                             | What triggers it                                                       | Severity     | Confidence |
+| ------------------------------------ | ---------------------------------------------------------------------- | ------------ | ---------- |
+| `perf-lcp`                           | Largest Contentful Paint > 2.5 s (> 4 s)                               | low (medium) | likely     |
+| `perf-cls`                           | Cumulative Layout Shift (largest session window) > 0.1 (> 0.25)        | low (medium) | likely     |
+| `perf-tbt`                           | Total Blocking Time after first paint > 200 ms (> 600 ms)              | low (medium) | likely     |
+| `perf-ttfb`                          | Time to first byte > 800 ms (> 1.8 s)                                  | low (medium) | likely     |
+| `perf-page-weight`                   | Transferred bytes > 2.5 MB (> 5 MB)                                    | low (medium) | likely     |
+| `perf-oversized-images`              | Image ≥ 2× its displayed size (× DPR) in both directions and > 400k px | low          | likely     |
+| `perf-render-blocking`               | ≥ 3 scripts in `<head>` without async/defer/module                     | info         | likely     |
+| `perf-dom-size`                      | > 1,500 elements                                                       | info         | likely     |
+| `perf-uncompressed-text` (site-wide) | HTML/JS/CSS/JSON > 20 KB with no content-encoding                      | low          | confirmed  |
+| `perf-no-cache` (site-wide)          | ≥ 3 static files with no-store or max-age < 10 min                     | info         | confirmed  |
 
-HTTPS availability, certificate validity, HSTS, CSP, X-Content-Type-Options,
-Referrer-Policy, Permissions-Policy, cookie flags, mixed content, CORS
-observations and security.txt validity. **Not implemented** (the MVP already
-reports `insecure-form-action` and `private-network-request`, and parses
-security.txt for contact discovery).
+## G. SEO and sharing (`seo`) — implemented
+
+| Detector                                                       | What triggers it                                                 | Severity      | Confidence |
+| -------------------------------------------------------------- | ---------------------------------------------------------------- | ------------- | ---------- |
+| `seo-title-missing`                                            | No `<title>` or an empty one                                     | medium        | confirmed  |
+| `seo-title-length`                                             | Title < 10 or > 65 characters                                    | info          | confirmed  |
+| `seo-description-missing`                                      | No meta description                                              | low           | confirmed  |
+| `seo-description-length`                                       | Description < 50 or > 165 characters                             | info          | confirmed  |
+| `seo-viewport-missing`                                         | No `<meta name="viewport">`                                      | medium        | confirmed  |
+| `seo-canonical-multiple`                                       | More than one canonical link                                     | low           | confirmed  |
+| `seo-canonical-offsite`                                        | Canonical points to another domain                               | info          | likely     |
+| `seo-canonical-broken`                                         | Same-site canonical answers 404/410/5xx (safe GET/HEAD)          | low           | confirmed  |
+| `seo-noindex`                                                  | `noindex` in meta robots or X-Robots-Tag (homepage: medium)      | info / medium | likely     |
+| `seo-h1-multiple`                                              | More than one `<h1>`                                             | info          | confirmed  |
+| `seo-structured-data-invalid`                                  | JSON-LD block that isn't valid JSON                              | low           | confirmed  |
+| `seo-duplicate-title`, `seo-duplicate-description` (site-wide) | Same text on several pages (keyed by the text)                   | low, info     | confirmed  |
+| `seo-open-graph-missing`                                       | Homepage lacks og:title or og:image                              | info          | confirmed  |
+| `seo-robots-missing`                                           | /robots.txt answers 4xx                                          | info          | confirmed  |
+| `seo-sitemap-missing`, `seo-sitemap-invalid`                   | No sitemap; declared sitemap isn't a `<urlset>`/`<sitemapindex>` | info, low     | confirmed  |
+
+Missing alt text, document language and heading checks come from axe-core
+(section E). Same-site sitemap URLs (up to 200; two child sitemaps of an index)
+are queued after the homepage's own links.
+
+## H. Security headers and TLS (`security`) — implemented, passive only
+
+Everything comes from responses a normal visit receives, plus one request each
+for the http:// homepage (redirects followed only while they stay on plain HTTP
+and on the site) and `/.well-known/security.txt`. Header findings are site-wide
+(one finding listing the affected pages) and say they are hardening gaps.
+HTTPS-only checks are skipped for local development addresses.
+
+| Detector                                                    | What triggers it                                                                                                          | Severity        | Confidence |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------- |
+| `https-missing`                                             | Site served over plain HTTP                                                                                               | medium          | confirmed  |
+| `http-not-redirected`                                       | http:// homepage doesn't redirect to https:// (low when HSTS is set)                                                      | low / medium    | confirmed  |
+| `tls-certificate-expiring`                                  | Certificate expires in < 21 days (< 7: high)                                                                              | medium / high   | confirmed  |
+| `security-header-hsts`, `security-header-hsts-short`        | No HSTS on HTTPS pages; max-age < 180 days                                                                                | low, info       | confirmed  |
+| `security-header-csp`, `-csp-report-only`, `-csp-weak`      | No CSP; report-only; script sources allowing unsafe-inline (without nonce/hash/strict-dynamic), unsafe-eval or any source | low, info, low  | confirmed  |
+| `security-header-clickjacking`                              | Neither CSP frame-ancestors nor X-Frame-Options DENY/SAMEORIGIN                                                           | low             | confirmed  |
+| `security-header-nosniff`                                   | No `X-Content-Type-Options: nosniff`                                                                                      | low             | confirmed  |
+| `security-header-referrer`, `-referrer-unsafe`              | No Referrer-Policy; unsafe-url / no-referrer-when-downgrade                                                               | info, low       | confirmed  |
+| `security-header-permissions`                               | No Permissions-Policy                                                                                                     | info            | confirmed  |
+| `security-header-disclosure`                                | X-Powered-By or a versioned Server header                                                                                 | info            | confirmed  |
+| `insecure-cookie-secure`                                    | Cookie without Secure on an HTTPS site (session-like: medium)                                                             | low / medium    | confirmed  |
+| `insecure-cookie-httponly`                                  | Session-like cookie (sess, sid, auth, token…; not csrf/xsrf) without HttpOnly                                             | low             | confirmed  |
+| `insecure-cookie-samesite-none`, `insecure-cookie-samesite` | SameSite=None without Secure; no SameSite attribute                                                                       | low, info       | confirmed  |
+| `mixed-content`                                             | http:// scripts/styles/frames (medium) or images/media (low) on an HTTPS page                                             | medium / low    | confirmed  |
+| `security-txt-missing`, `-expired`, `-invalid`              | No security.txt; Expires in the past; no Contact or other RFC 9116 problems                                               | info, low, info | confirmed  |
+| `cors-wildcard-credentials`                                 | `Access-Control-Allow-Origin: *` with credentials                                                                         | info            | confirmed  |
+
+Only cookie names and flags are recorded, never values. Chromium's "Mixed
+Content" console messages are left to `mixed-content` instead of creating
+console-error findings.
 
 Never planned: brute force, credential stuffing, exploit payloads, SQL injection
 or SSRF exploitation, destructive fuzzing, or any attempt at unauthorized access.
-A missing header alone will never be reported as an exploitable vulnerability.
+A missing header alone is never reported as an exploitable vulnerability.
 
-## H. Repository analysis (`repository`) — Phase 2
+## I. Code and dependencies (`repository`) — implemented for public GitHub repositories
 
-Semgrep, dependency inventory, known-vulnerable versions (OSV) and committed
-secrets, only after a repository is explicitly connected through a least-privilege
-GitHub App. **Not implemented.**
+A repository is connected to a website and checked only after the user commits
+`bugradar-verification.txt` (with a per-repository token) to its default branch.
+The default branch is downloaded as a tarball (≤ 50 MB by default) and read in
+memory; nothing is written to disk or executed. `node_modules`, `vendor`, build
+output and binary files are skipped; code files over 1 MB and lockfiles over
+25 MB are skipped. Private repositories (GitHub App) are Phase 2.
+
+| Detector                     | What triggers it                                                                                                                                                                                                                                                        | Severity                                                                                                                  | Confidence |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `repo-vulnerable-dependency` | A locked version listed as affected in OSV.dev (one finding per package version)                                                                                                                                                                                        | the advisory's own rating (GHSA), else CVSS v3 base score, else medium; one level lower for development-only dependencies | confirmed  |
+| `repo-secret`                | Credential formats: private keys, AWS, GitHub, GitLab, Slack, Stripe live, OpenAI, Anthropic, npm, SendGrid, Google API keys, Supabase service-role JWTs, database URLs with passwords                                                                                  | critical–medium by type                                                                                                   | likely     |
+| `repo-code:<rule>`           | Built-in patterns: public env vars holding secrets, eval, new Function, unsanitised HTML insertion, shell or SQL built from strings, TLS verification off, JWT alg none, CORS any-origin with credentials, Math.random for tokens; Python, PHP, Go and Ruby equivalents | high–low                                                                                                                  | likely     |
+| `repo-config:<rule>`         | Committed `.env` with values, container runs as root, secrets in ENV/ARG, curl piped to a shell, unpinned base image, privileged containers, Docker socket mounts                                                                                                       | medium–info                                                                                                               | likely     |
+| `repo-workflow:<rule>`       | Script injection from event fields in `run:`, pull_request_target checking out PR code, `permissions: write-all`, third-party actions not pinned to a SHA                                                                                                               | high–info                                                                                                                 | likely     |
+
+Lockfiles: package-lock.json / npm-shrinkwrap.json (v1–v3), yarn.lock (classic
+and Berry), pnpm-lock.yaml (v5–v9), requirements\*.txt (exact pins), Pipfile.lock,
+poetry.lock, uv.lock, pdm.lock, Gemfile.lock, Cargo.lock, go.mod, composer.lock
+and NuGet packages.lock.json. Maven/Gradle are not supported (no committed
+lockfile with exact versions).
+
+Secrets are stored as type, file, line and a four-character preview; the value
+only feeds a one-way fingerprint and is never tried against its service. Findings
+a later check no longer sees are resolved automatically, but dependency findings
+only when OSV.dev answered and file findings only when the whole archive was
+read. Semgrep's community rules are not used because their licence doesn't allow
+use in a hosted service; the rules above are BugRadar's own.
 
 ## False-positive controls
 

@@ -29,6 +29,22 @@ const schema = z.object({
   SCANNER_DEV_ALLOW_LOOPBACK: bool.default(false),
   SCANNER_CHROMIUM_EXECUTABLE_PATH: z.string().optional(),
   SCANNER_CHROMIUM_SANDBOX: z.enum(["auto", "true", "false"]).default("auto"),
+  SCANNER_CHECK_SECURITY: bool.default(true),
+  SCANNER_CHECK_PERFORMANCE: bool.default(true),
+  SCANNER_CHECK_SEO: bool.default(true),
+  SCANNER_REPO_ARCHIVE_URL: z
+    .string()
+    .refine((v) => v.includes("{owner}") && v.includes("{repo}"), "must contain {owner} and {repo}")
+    .default("https://github.com/{owner}/{repo}/archive/HEAD.tar.gz"),
+  SCANNER_REPO_RAW_URL: z
+    .string()
+    .refine(
+      (v) => v.includes("{owner}") && v.includes("{repo}") && v.includes("{path}"),
+      "must contain {owner}, {repo} and {path}",
+    )
+    .default("https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{path}"),
+  SCANNER_OSV_API_URL: z.url().default("https://api.osv.dev"),
+  SCANNER_REPO_MAX_MB: z.coerce.number().int().min(1).max(500).default(50),
   NEXT_PUBLIC_APP_URL: z.url().optional(),
 });
 
@@ -54,6 +70,21 @@ export interface EngineSettings {
   chromium: { executablePath?: string; sandbox: boolean };
   /** Where site owners can read about the crawler (shown in the User-Agent). */
   infoUrl: string;
+  /** Optional passive checks run during full scans of verified websites. */
+  checks: { security: boolean; performance: boolean; seo: boolean };
+  repository: RepositorySettings;
+}
+
+export interface RepositorySettings {
+  /** Tarball URL template with {owner} and {repo}. */
+  archiveUrl: string;
+  /** Raw file URL template with {owner}, {repo} and {path} (used for the ownership file). */
+  rawUrl: string;
+  /** OSV.dev API base URL. */
+  osvApiUrl: string;
+  /** Largest compressed archive the worker downloads. */
+  maxArchiveBytes: number;
+  timeoutMs: number;
 }
 
 export function parsePorts(value: string): number[] {
@@ -135,6 +166,18 @@ export function loadScannerConfig(
         sandbox: resolveSandbox(e.SCANNER_CHROMIUM_SANDBOX),
       },
       infoUrl: `${appUrl.replace(/\/$/, "")}/docs#crawler`,
+      checks: {
+        security: e.SCANNER_CHECK_SECURITY,
+        performance: e.SCANNER_CHECK_PERFORMANCE,
+        seo: e.SCANNER_CHECK_SEO,
+      },
+      repository: {
+        archiveUrl: e.SCANNER_REPO_ARCHIVE_URL,
+        rawUrl: e.SCANNER_REPO_RAW_URL,
+        osvApiUrl: e.SCANNER_OSV_API_URL.replace(/\/$/, ""),
+        maxArchiveBytes: e.SCANNER_REPO_MAX_MB * 1_048_576,
+        timeoutMs: 120_000,
+      },
     },
   };
 }

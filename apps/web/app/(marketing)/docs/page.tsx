@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { CRAWLER_TOKEN, VERIFICATION } from "@bugradar/shared";
+import { CRAWLER_TOKEN, REPOSITORY_VERIFICATION, VERIFICATION } from "@bugradar/shared";
 
 export const metadata: Metadata = { title: "Documentation" };
 
@@ -9,6 +9,8 @@ const TOC = [
   ["#getting-started", "Getting started"],
   ["#verification", "Verifying a domain"],
   ["#scans", "Scans"],
+  ["#site-checks", "Performance, SEO and security"],
+  ["#code-checks", "Code checks"],
   ["#findings", "Findings"],
   ["#reports", "Reports and disclosure"],
   ["#crawler", "About the crawler"],
@@ -94,11 +96,86 @@ export default function DocsPage() {
           <li>console errors, uncaught exceptions and failed requests;</li>
           <li>accessibility rule violations (axe-core, WCAG 2.2 A/AA);</li>
           <li>form and interaction problems, such as in-page links to missing sections;</li>
-          <li>layout problems at 1440, 768, 390 and 375 px.</li>
+          <li>layout problems at 1440, 768, 390 and 375 px;</li>
+          <li>performance, search and security-header checks (next section).</li>
         </ul>
         <p>
           You can cancel a running scan at any time. Scans that stop because of a temporary problem
           are retried automatically, up to three attempts.
+        </p>
+
+        <h2 id="site-checks">Performance, SEO and security headers</h2>
+        <p>
+          These run during every full scan, from what a normal visit already receives. Results
+          appear on the website&apos;s page and on each scan.
+        </p>
+        <h3>Performance</h3>
+        <p>
+          BugRadar measures Largest Contentful Paint, Cumulative Layout Shift, Total Blocking Time,
+          First Contentful Paint and time to first byte on each page, plus page weight, uncompressed
+          text, short cache lifetimes, render-blocking scripts and images much larger than
+          displayed. The 0–100 score uses the same log-normal curves Lighthouse uses with
+          Google&apos;s Core Web Vitals thresholds, but it is BugRadar&apos;s own lab score:
+          it&apos;s measured once at desktop size without throttling, so phones on mobile data
+          usually see slower numbers. These findings are marked <em>likely</em>.
+        </p>
+        <h3>SEO and sharing</h3>
+        <p>
+          Titles and meta descriptions (missing, duplicated or too long), canonical tags, noindex,
+          the mobile viewport tag, structured data that doesn&apos;t parse, Open Graph preview tags,
+          robots.txt and the XML sitemap. Pages listed in your sitemap are queued after your
+          homepage&apos;s own links, so they can be tested too.
+        </p>
+        <h3>Security headers and TLS</h3>
+        <p>
+          HTTPS and the http→https redirect, HSTS, Content-Security-Policy (missing, report-only or
+          allowing inline scripts), clickjacking protection, nosniff, Referrer-Policy,
+          Permissions-Policy, cookie flags (only names and flags are recorded, never values), mixed
+          content, certificate expiry, security.txt and version numbers in headers. These are
+          passive: nothing is attacked, and a missing header is reported as a hardening gap, not as
+          proof of a vulnerability. BugRadar isn&apos;t a substitute for a penetration test.
+        </p>
+
+        <h2 id="code-checks">Code checks</h2>
+        <p>
+          On a website&apos;s page, connect a public GitHub repository (owner/name or its URL). To
+          prove you can push to it, commit a file named{" "}
+          <code>{REPOSITORY_VERIFICATION.fileName}</code> to the root of the default branch
+          containing the line BugRadar shows, then press <strong>Check ownership</strong>. No GitHub
+          password or token is ever requested.
+        </p>
+        <p>A code check downloads the default branch as an archive and, in memory:</p>
+        <ul>
+          <li>
+            reads lockfiles (npm, Yarn, pnpm, pip, Pipenv, Poetry, uv, Bundler, Cargo, Go modules,
+            Composer and NuGet) and looks every exact version up in{" "}
+            <a href="https://osv.dev" rel="noreferrer">
+              OSV.dev
+            </a>
+            , which collects GitHub, PyPA, RustSec, Go and other advisories;
+          </li>
+          <li>
+            looks for committed credentials with a distinctive format (cloud, GitHub, Stripe,
+            Supabase service-role and similar keys, private keys, database URLs with passwords).
+            Only the type, file, line and a four-character preview are kept, and keys are never
+            tried;
+          </li>
+          <li>
+            flags risky patterns (eval, HTML injection, SQL or shell commands built from strings,
+            disabled TLS checks, secrets in public environment variables) in JavaScript, TypeScript,
+            Python, PHP, Go and Ruby, plus Dockerfile, compose and committed <code>.env</code>{" "}
+            problems;
+          </li>
+          <li>
+            checks GitHub Actions workflows for script injection, pull_request_target workflows that
+            run contributed code, write-all tokens and third-party actions not pinned to a commit.
+          </li>
+        </ul>
+        <p>
+          Code is never executed or written to disk. Code-pattern findings are <em>likely</em>, not
+          proven vulnerabilities. Findings that a later check no longer sees are resolved
+          automatically, but only for the parts of the check that ran completely. Private
+          repositories (through a GitHub App) and Maven/Gradle projects come later.
         </p>
 
         <h2 id="findings">Findings</h2>
@@ -147,6 +224,10 @@ export default function DocsPage() {
             actions.
           </li>
           <li>It checks outbound links on scanned pages with a single lightweight request each.</li>
+          <li>
+            Once per scan it also requests the http:// homepage (to see whether it redirects),{" "}
+            <code>/.well-known/security.txt</code>, <code>/robots.txt</code> and the XML sitemap.
+          </li>
         </ul>
         <p>
           To report unwanted scanning, use the <Link href="/contact#abuse">abuse report form</Link>.
@@ -155,7 +236,9 @@ export default function DocsPage() {
         <h2 id="limits">Limits</h2>
         <p>
           The free beta plan allows 3 websites (1 verified), 10 scans and 20 fix verifications per
-          24 hours, and 25 pages per scan. Your current usage is on the Billing page.
+          24 hours, 25 pages per scan, 3 connected repositories and 10 code checks per 24 hours.
+          Repository archives over 50 MB are read only up to that size. Your current usage is on the
+          Billing page.
         </p>
       </article>
     </div>

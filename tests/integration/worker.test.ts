@@ -44,6 +44,14 @@ class FakeQueue implements JobQueue {
     this.calls.push(`finalize:${reproduced}`);
     return reproduced ? "reopened" : "resolved";
   }
+  async finalizeRepositoryScan(
+    _scanId: string,
+    filesComplete: boolean,
+    dependenciesChecked: boolean,
+  ) {
+    this.calls.push(`finalize-repository:${filesComplete}:${dependenciesChecked}`);
+    return { resolved: 0, verification: null };
+  }
   async uploadEvidence(path: string) {
     this.uploads.push(path);
   }
@@ -84,6 +92,16 @@ beforeAll(async () => {
     policy: { allowedPorts: [fx.port], allowLoopback: true },
     chromium: { sandbox: typeof process.getuid === "function" ? process.getuid() !== 0 : true },
     infoUrl: "http://127.0.0.1/docs#crawler",
+    // The passive checks have their own tests (passive-checks.test.ts); keeping
+    // them off here keeps these detector lists exact.
+    checks: { security: false, performance: false, seo: false },
+    repository: {
+      archiveUrl: "http://127.0.0.1:9/{owner}/{repo}.tar.gz",
+      rawUrl: "http://127.0.0.1:9/{owner}/{repo}/{path}",
+      osvApiUrl: "http://127.0.0.1:9",
+      maxArchiveBytes: 5 * 1_048_576,
+      timeoutMs: 10_000,
+    },
   };
 });
 

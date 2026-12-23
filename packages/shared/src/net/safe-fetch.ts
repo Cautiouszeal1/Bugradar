@@ -9,6 +9,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import type { LookupFunction } from "node:net";
+import type { TLSSocket } from "node:tls";
 import zlib from "node:zlib";
 
 import { CRAWLER_TOKEN, CRAWLER_VERSION } from "../types/domain";
@@ -152,7 +153,9 @@ export function pinnedLookup(addresses: readonly ResolvedAddress[]): LookupFunct
 }
 
 export interface SafeFetchOptions {
-  method?: "GET" | "HEAD";
+  method?: "GET" | "HEAD" | "POST";
+  /** Request body (POST only). */
+  body?: string | Buffer;
   /** Total time budget including redirects. Default 10 s. */
   timeoutMs?: number;
   /** Body bytes kept (after decompression). Default 1 MiB. */
@@ -166,6 +169,15 @@ export interface SafeFetchOptions {
   signal?: AbortSignal;
 }
 
+export interface TlsInfo {
+  /** ISO timestamps from the leaf certificate. */
+  validFrom?: string;
+  validTo?: string;
+  issuer?: string;
+  subject?: string;
+  protocol?: string;
+}
+
 export interface SafeResponse {
   url: string;
   status: number;
@@ -174,6 +186,8 @@ export interface SafeResponse {
   truncated: boolean;
   redirects: RedirectHop[];
   remoteAddress?: string;
+  /** HTTPS only: the server's certificate as presented on the final hop. */
+  tls?: TlsInfo;
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -196,6 +210,8 @@ export async function safeFetch(
     throw new SafeFetchError("INVALID_URL", "Invalid URL.");
   }
   current.hash = "";
+  let method = options.method ?? "GET";
+  let body = method === "POST" ? options.body : undefined;
 
   for (let hop = 0; ; hop++) {
     if (current.protocol !== "http:" && current.protocol !== "https:") {
@@ -215,7 +231,7 @@ export async function safeFetch(
       effectivePort(current),
       policy,
     );
-    const response = await requestOnce(current, addresses, options, signal, deadline);
+    const response = await requestOnce(current, addresses, options, method, body, signal, deadline);
 
     const location = response.headers.location;
     if (REDIRECT_STATUSES.has(response.status) && location) {
@@ -240,6 +256,11 @@ export async function safeFetch(
           `Redirect to ${next.host} is not allowed.`,
           redirects,
         );
+      }
+      // Like browsers: 307/308 repeat the request as is; other redirects become a GET.
+      if (method === "POST" && response.status !== 307 && response.status !== 308) {
+        method = "GET";
+        body = undefined;
       }
       current = next;
       continue;
@@ -296,15 +317,45 @@ function mapRequestError(err: unknown, deadline: AbortSignal): Error {
   return new SafeFetchError("NETWORK_ERROR", `Connection failed${code ? ` (${code})` : ""}.`);
 }
 
+function tlsInfo(socket: unknown): TlsInfo | undefined {
+  const tls = socket as Partial<TLSSocket> | null;
+  if (!tls || typeof tls.getPeerCertificate !== "function") return undefined;
+  try {
+    const cert = tls.getPeerCertificate();
+    if (!cert || Object.keys(cert).length === 0) return undefined;
+    const iso = (value: string | undefined) => {
+      const time = value ? Date.parse(value) : Number.NaN;
+      return Number.isNaN(time) ? undefined : new Date(time).toISOString();
+    };
+    const name = (entity: unknown) => {
+      const e = entity as Record<string, unknown> | undefined;
+      const value = e?.O ?? e?.CN;
+      return typeof value === "string" ? value.slice(0, 120) : undefined;
+    };
+    return {
+      validFrom: iso(cert.valid_from),
+      validTo: iso(cert.valid_to),
+      issuer: name(cert.issuer),
+      subject: name(cert.subject),
+      protocol: tls.getProtocol?.() ?? undefined,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 function requestOnce(
   url: URL,
   addresses: readonly ResolvedAddress[],
   options: SafeFetchOptions,
+  method: "GET" | "HEAD" | "POST",
+  body: string | Buffer | undefined,
   signal: AbortSignal,
   deadline: AbortSignal,
 ): Promise<Omit<SafeResponse, "url" | "redirects">> {
   const maxBytes = options.maxBytes ?? 1_048_576;
   const transport = url.protocol === "https:" ? https : http;
+  const payload = body === undefined ? undefined : Buffer.isBuffer(body) ? body : Buffer.from(body);
   return new Promise((resolve, reject) => {
     const req = transport.request(
       {
@@ -312,11 +363,12 @@ function requestOnce(
         hostname: url.hostname.replace(/^\[|\]$/g, ""),
         port: effectivePort(url),
         path: `${url.pathname}${url.search}`,
-        method: options.method ?? "GET",
+        method,
         headers: {
           "user-agent": options.userAgent ?? DEFAULT_USER_AGENT,
           accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
           "accept-encoding": "identity",
+          ...(payload ? { "content-length": String(payload.length) } : {}),
           ...options.headers,
         },
         lookup: pinnedLookup(addresses),
@@ -342,6 +394,7 @@ function requestOnce(
             body: decodeBody(Buffer.concat(chunks), headers["content-encoding"], maxBytes),
             truncated,
             remoteAddress: res.socket?.remoteAddress,
+            tls: url.protocol === "https:" ? tlsInfo(res.socket) : undefined,
           });
         };
         res.on("data", (chunk: Buffer) => {
@@ -365,7 +418,7 @@ function requestOnce(
       },
     );
     req.on("error", (err) => reject(mapRequestError(err, deadline)));
-    req.end();
+    req.end(payload);
   });
 }
 

@@ -102,9 +102,19 @@ export function redactUrl(raw: string): string {
     const value = u.searchParams.get(key) ?? "";
     if (SENSITIVE_KEY.test(key) || looksLikeSecret(value)) u.searchParams.set(key, "REDACTED");
   }
-  u.pathname = u.pathname
-    .split("/")
-    .map((segment) => (looksLikeSecret(safeDecode(segment)) ? "REDACTED" : segment))
+  // Commit SHAs in GitHub links (…/blob/<sha>/file) are public identifiers, not secrets.
+  const github = /^(?:www\.)?github\.com$/i.test(u.hostname);
+  const segments = u.pathname.split("/");
+  u.pathname = segments
+    .map((segment, i) =>
+      github &&
+      /^[0-9a-f]{40}$/.test(segment) &&
+      /^(?:blob|tree|commit|raw|blame)$/.test(segments[i - 1] ?? "")
+        ? segment
+        : looksLikeSecret(safeDecode(segment))
+          ? "REDACTED"
+          : segment,
+    )
     .join("/");
   if (u.hash && SENSITIVE_FRAGMENT.test(u.hash)) u.hash = "#REDACTED";
   return truncate(u.toString(), 2048);

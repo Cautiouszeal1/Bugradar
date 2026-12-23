@@ -6,11 +6,11 @@ import { uuidSchema } from "@bugradar/shared";
 
 import { type ActionState, dbErrorMessage, formString } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
-import { getWebsite } from "@/lib/data";
+import { getWebsite, listRepositories } from "@/lib/data";
 import { createSupabaseAdminClient, hasAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-import { discoverContacts } from "./discover";
+import { discoverAllContacts } from "./discover";
 
 export interface DiscoveryState extends ActionState {
   notes?: string[];
@@ -54,7 +54,10 @@ export async function discoverContactsAction(
       message: "Contact discovery is limited to a few runs an hour. Try again later.",
     };
 
-  const result = await discoverContacts(website);
+  const repositories = (await listRepositories(website.id)).filter(
+    (r) => r.verification_status === "verified",
+  );
+  const result = await discoverAllContacts(website, repositories);
   if (result.contacts.length > 0) {
     const rows = result.contacts.map((c) => ({
       user_id: user.id,

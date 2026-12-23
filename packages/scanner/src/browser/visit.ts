@@ -1,6 +1,6 @@
 import type { BrowserContext, Page, Request, Response } from "playwright";
 
-import { LINK_PROBE, type LinkProbeResult } from "./probes";
+import { LINK_PROBE, type LinkProbeResult, PERF_INIT_SCRIPT } from "./probes";
 
 export interface ConsoleError {
   text: string;
@@ -20,12 +20,26 @@ export interface FailedRequest {
   blocked: boolean;
 }
 
+/** One finished subresource or document, for page weight, caching and compression checks. */
+export interface ResourceRecord {
+  url: string;
+  type: string;
+  bytes: number;
+  status: number;
+  contentEncoding?: string;
+  cacheControl?: string;
+  expires?: string;
+}
+
 export interface PageVisit {
   page: Page;
   requestedUrl: string;
   finalUrl: string;
   status: number | null;
   headers: Record<string, string>;
+  /** Main document headers including every Set-Cookie line (names lower-cased). */
+  headerList: Array<{ name: string; value: string }>;
+  resources: ResourceRecord[];
   redirectChain: Array<{ url: string; status: number }>;
   title: string;
   loadMs: number;
@@ -45,6 +59,10 @@ export interface PageVisit {
 export interface VisitOptions {
   navigationTimeoutMs: number;
   maxRequestsPerPage: number;
+  /** Install the lab performance observers and record resource sizes. */
+  collectPerformance?: boolean;
+  /** Mixed-content warnings are reported by the security checks instead of as console errors. */
+  skipMixedContentConsole?: boolean;
   /** Did the egress proxy refuse a connection to this host and port? */
   wasBlocked: (host: string, port: number) => boolean;
 }
@@ -84,6 +102,8 @@ export async function visitPage(
     finalUrl: url,
     status: null,
     headers: {},
+    headerList: [],
+    resources: [],
     redirectChain: [],
     title: "",
     loadMs: 0,
@@ -104,6 +124,7 @@ export async function visitPage(
 
   page.on("console", (message) => {
     if (message.type() !== "error" || visit.consoleErrors.length >= 50) return;
+    if (options.skipMixedContentConsole && message.text().startsWith("Mixed Content:")) return;
     // Errors caused by our own egress blocking (e.g. CORS failures on the 403) are
     // reported once as private-network-request, not as console errors.
     const mentioned = message.text().match(/https?:\/\/[^\s'"<>)]+/g) ?? [];
@@ -153,9 +174,36 @@ export async function visitPage(
       blocked: Boolean(response.headers()["x-bugradar-blocked"]),
     });
   });
+  // Resource sizes for page weight: Playwright reports encoded body + header bytes.
+  const pendingSizes = new Set<Promise<void>>();
+  if (options.collectPerformance) {
+    page.on("requestfinished", (request) => {
+      if (visit.resources.length >= 400) return;
+      const task: Promise<void> = Promise.all([request.sizes(), request.response()])
+        .then(([sizes, response]) => {
+          if (!response || visit.resources.length >= 400) return;
+          const headers = response.headers();
+          visit.resources.push({
+            url: request.url().slice(0, 500),
+            type: request.resourceType(),
+            bytes: Math.max(0, sizes.responseBodySize) + Math.max(0, sizes.responseHeadersSize),
+            status: response.status(),
+            contentEncoding: headers["content-encoding"],
+            cacheControl: headers["cache-control"],
+            expires: headers.expires,
+          });
+        })
+        .catch(() => undefined)
+        .finally(() => pendingSizes.delete(task));
+      pendingSizes.add(task);
+    });
+  }
+
   // Never let page dialogs or popups stall or widen the scan.
   page.on("dialog", (dialog) => void dialog.dismiss().catch(() => undefined));
   page.on("popup", (popup) => void popup.close().catch(() => undefined));
+
+  if (options.collectPerformance) await page.addInitScript(PERF_INIT_SCRIPT).catch(() => undefined);
 
   const started = Date.now();
   let response: Response | null = null;
@@ -176,6 +224,9 @@ export async function visitPage(
   if (response) {
     visit.status = response.status();
     visit.headers = response.headers();
+    visit.headerList = (await response.headersArray().catch(() => []))
+      .slice(0, 200)
+      .map((h) => ({ name: h.name.toLowerCase(), value: h.value.slice(0, 4000) }));
     const chain: Array<{ url: string; status: number }> = [];
     let previous = response.request().redirectedFrom();
     while (previous && chain.length < 20) {
@@ -193,6 +244,12 @@ export async function visitPage(
     if (visit.isHtml && !visit.crashed) {
       visit.links = ((await page.evaluate(LINK_PROBE).catch(() => [])) as LinkProbeResult[]) ?? [];
     }
+  }
+  if (pendingSizes.size > 0) {
+    await Promise.race([
+      Promise.allSettled([...pendingSizes]),
+      new Promise((resolve) => setTimeout(resolve, 3_000)),
+    ]);
   }
   return visit;
 }

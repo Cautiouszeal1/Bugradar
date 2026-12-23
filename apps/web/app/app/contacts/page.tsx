@@ -68,10 +68,10 @@ export default async function ContactsPage({
                 <li>The site&apos;s security.txt file (RFC 9116)</li>
                 <li>Contact, support and disclosure pages linked from its homepage</li>
                 <li>Role addresses such as support@ published on those pages</li>
+                <li>SECURITY.md in repositories you&apos;ve connected and verified</li>
               </ul>
               <p className="mt-3">
                 BugRadar never guesses addresses and doesn&apos;t collect personal details.
-                Repository security policies are coming later.
               </p>
             </Panel>
           </div>

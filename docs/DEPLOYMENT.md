@@ -63,10 +63,12 @@ functions the app needs, so new tables are never exposed by accident.
 
 4. Point preview deployments at a staging Supabase project, not production data.
 
-The web app makes a few outbound requests of its own (domain verification and
-contact discovery). They go through the same SSRF-safe fetcher as the worker:
-public addresses and ports 80/443 only, DNS checked and pinned, redirects
-revalidated, small response limits and 8-second timeouts.
+The web app makes a few outbound requests of its own (domain verification,
+contact discovery, and reading `bugradar-verification.txt` and `SECURITY.md` from
+`raw.githubusercontent.com` for connected repositories). They go through the same
+SSRF-safe fetcher as the worker: public addresses and ports 80/443 only, DNS
+checked and pinned, redirects revalidated, small response limits and 8-second
+timeouts.
 
 Any other Node 22 host works too: `npm run build --workspace @bugradar/web`, then
 `npm start --workspace @bugradar/web` behind HTTPS.
@@ -90,6 +92,16 @@ Worker settings for production:
 - `SCANNER_WORKER_ID`: unique per instance
 - Never set `SCANNER_DEV_ALLOW_LOOPBACK` (the worker refuses to start with it when
   `NODE_ENV=production`), and keep `SCANNER_ALLOWED_PORTS=80,443`.
+- Optional: `SCANNER_CHECK_SECURITY`, `SCANNER_CHECK_PERFORMANCE` and
+  `SCANNER_CHECK_SEO` (all `true` by default) turn the passive checks off for full
+  scans; fix verifications of those findings still run their own check.
+  `SCANNER_REPO_MAX_MB` (default 50) caps the repository archive a code check
+  downloads.
+
+Code checks download `https://github.com/<owner>/<repo>/archive/HEAD.tar.gz`
+(which redirects to `codeload.github.com`) and query `https://api.osv.dev`. Both
+are public HTTPS destinations, so the egress rules below already allow them. The
+archive is read in memory: nothing from it is written to disk or executed.
 
 The image runs as the unprivileged `pwuser`, and the compose file runs it with a
 read-only root filesystem, a small `/tmp`, no Linux capabilities,

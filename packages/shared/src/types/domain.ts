@@ -51,6 +51,7 @@ export const EVIDENCE_KINDS = [
   "dom",
   "accessibility",
   "performance",
+  "code",
   "other",
 ] as const;
 export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
@@ -83,6 +84,68 @@ export interface FindingInput {
   metadata?: Record<string, unknown>;
 }
 
+export type CheckState = "pass" | "warn" | "fail" | "n/a";
+
+/** One line of a checklist shown on the website page (security headers, SEO). */
+export interface CheckItem {
+  id: string;
+  label: string;
+  state: CheckState;
+  detail?: string;
+}
+
+export interface SecuritySummary {
+  https: boolean;
+  checks: CheckItem[];
+  certificate?: { validTo: string; daysLeft: number; issuer?: string } | null;
+}
+
+/** Lab measurements from one page load in BugRadar's Chromium (desktop, unthrottled). */
+export interface PageMetrics {
+  score?: number | null;
+  fcpMs?: number | null;
+  lcpMs?: number | null;
+  cls?: number | null;
+  tbtMs?: number | null;
+  ttfbMs?: number | null;
+  loadMs?: number | null;
+  bytes?: number | null;
+  requests?: number | null;
+}
+
+export interface PerformanceSummary {
+  pagesMeasured: number;
+  medianScore: number | null;
+  medianFcpMs: number | null;
+  medianLcpMs: number | null;
+  medianCls: number | null;
+  medianTbtMs: number | null;
+  medianBytes: number | null;
+  slowestPage?: { url: string; score: number | null; lcpMs: number | null };
+}
+
+export interface SeoSummary {
+  pagesChecked: number;
+  checks: CheckItem[];
+}
+
+export interface RepositorySummary {
+  fullName: string;
+  commit: string | null;
+  filesScanned: number;
+  filesSkipped: number;
+  truncated: boolean;
+  lockfiles: string[];
+  /** Packages found per ecosystem, e.g. { npm: 412, PyPI: 3 }. */
+  dependencies: Record<string, number>;
+  vulnerablePackages: number;
+  advisories: number;
+  secrets: number;
+  codeIssues: number;
+  workflowIssues: number;
+  vulnerabilityDatabase: "ok" | "unavailable" | "no-dependencies";
+}
+
 export interface ScanSummary {
   pagesDiscovered: number;
   pagesTested: number;
@@ -95,9 +158,15 @@ export interface ScanSummary {
   durationMs?: number;
   notes?: string[];
   verification?: { findingId: string; reproduced: boolean | null };
+  security?: SecuritySummary;
+  performance?: PerformanceSummary;
+  seo?: SeoSummary;
+  repository?: RepositorySummary;
+  /** Findings marked resolved because a complete code check no longer found them. */
+  findingsResolved?: number;
 }
 
-export const SCAN_KINDS = ["full", "verification"] as const;
+export const SCAN_KINDS = ["full", "verification", "repository"] as const;
 export type ScanKind = (typeof SCAN_KINDS)[number];
 
 export const SCAN_STATUSES = [

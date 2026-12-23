@@ -3,6 +3,7 @@ import type {
   Confidence,
   DeliveryStatus,
   FindingStatus,
+  ScanKind,
   ScanStatus,
   Severity,
 } from "../types/domain";
@@ -48,8 +49,14 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   accessibility: "Accessibility",
   performance: "Performance",
   seo: "SEO",
-  security: "Security posture",
-  repository: "Repository",
+  security: "Security headers & TLS",
+  repository: "Code & dependencies",
+};
+
+export const SCAN_KIND_LABEL: Record<ScanKind, string> = {
+  full: "Full scan",
+  verification: "Fix verification",
+  repository: "Code check",
 };
 
 export const SCAN_STATUS_LABEL: Record<ScanStatus, string> = {
@@ -140,9 +147,35 @@ const DETECTOR_METHOD: Record<string, string> = {
   "text-clipping": "Text cut off by its container",
   "overlapping-controls": "Interactive elements overlap each other",
   "small-touch-target": "Control smaller than 24 × 24 px (WCAG 2.5.8)",
+  "https-missing": "Start URL served over plain HTTP",
+  "http-not-redirected": "One request for the http:// homepage, redirects not followed off-site",
+  "tls-certificate-expiring": "Expiry date of the certificate the site presented",
+  "mixed-content": "http:// resource addresses in an HTTPS page",
+  "cors-wildcard-credentials": "Access-Control headers of the pages visited",
 };
 
 export function detectorMethod(detector: string): string {
   if (detector.startsWith("axe:")) return `axe-core accessibility rule "${detector.slice(4)}"`;
-  return DETECTOR_METHOD[detector] ?? detector;
+  if (DETECTOR_METHOD[detector]) return DETECTOR_METHOD[detector];
+  if (detector.startsWith("security-header-") || detector.startsWith("insecure-cookie-"))
+    return "Response headers of the pages visited (passive check)";
+  if (detector.startsWith("security-txt-"))
+    return "One request for /.well-known/security.txt (RFC 9116)";
+  if (detector.startsWith("perf-"))
+    return "Lab measurement in Chromium (Performance APIs and network sizes), desktop, no throttling";
+  if (detector === "seo-canonical-broken")
+    return "Canonical URL checked with a safe GET/HEAD request";
+  if (detector.startsWith("seo-sitemap-") || detector === "seo-robots-missing")
+    return "One request for robots.txt or the XML sitemap";
+  if (detector.startsWith("seo-")) return "Tags in the rendered page's <head>";
+  if (detector === "repo-vulnerable-dependency")
+    return "Exact version from a lockfile matched against OSV.dev advisories";
+  if (detector === "repo-secret")
+    return "Credential format matched in a committed file (never tested)";
+  if (detector.startsWith("repo-code:")) return `Built-in code pattern "${detector.slice(10)}"`;
+  if (detector.startsWith("repo-config:"))
+    return `Built-in configuration check "${detector.slice(12)}"`;
+  if (detector.startsWith("repo-workflow:"))
+    return `GitHub Actions workflow check "${detector.slice(14)}"`;
+  return detector;
 }

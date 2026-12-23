@@ -10,6 +10,7 @@ export * from "./utils/security-txt";
 export * from "./utils/verification";
 export * from "./utils/html";
 export * from "./utils/contact-links";
+export * from "./utils/repository";
 export * from "./net/ip";
 export * from "./net/hostname";
 export * from "./policy/outbound";

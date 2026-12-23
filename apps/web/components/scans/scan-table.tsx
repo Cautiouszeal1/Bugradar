@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { SCAN_KIND_LABEL } from "@bugradar/shared";
+
 import { ScanStatusBadge } from "@/components/findings/badges";
 import type { ScanRow } from "@/lib/data";
 import { formatDuration, timeAgo } from "@/lib/utils";
@@ -33,7 +35,7 @@ export function ScanTable({
               Status
             </th>
             <th scope="col" className="px-3 py-2.5 text-right font-semibold">
-              Pages
+              Pages / files
             </th>
             <th scope="col" className="px-3 py-2.5 text-right font-semibold">
               New / seen
@@ -60,14 +62,23 @@ export function ScanTable({
                 ) : null}
                 <td className={showWebsite ? "px-3 py-3" : "px-5 py-3"}>
                   <Link href={href} className="text-text hover:text-signal">
-                    {scan.kind === "verification" ? "Fix verification" : "Full scan"}
+                    {scan.kind === "repository" && scan.target_finding_id
+                      ? "Fix verification (code)"
+                      : SCAN_KIND_LABEL[scan.kind]}
+                    {scan.kind === "repository" && scan.config?.owner ? (
+                      <span className="block truncate font-mono text-xs text-faint">
+                        {String(scan.config.owner)}/{String(scan.config.name ?? "")}
+                      </span>
+                    ) : null}
                   </Link>
                 </td>
                 <td className="px-3 py-3">
                   <ScanStatusBadge status={scan.status} />
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums text-muted">
-                  {scan.summary?.pagesTested ?? scan.progress?.pagesTested ?? "—"}
+                  {scan.kind === "repository"
+                    ? (scan.summary?.repository?.filesScanned ?? scan.progress?.filesScanned ?? "—")
+                    : (scan.summary?.pagesTested ?? scan.progress?.pagesTested ?? "—")}
                 </td>
                 <td className="px-3 py-3 text-right tabular-nums text-muted">
                   {scan.summary

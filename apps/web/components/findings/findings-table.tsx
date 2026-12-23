@@ -2,6 +2,16 @@ import Link from "next/link";
 
 import { CATEGORY_LABEL, pathOf } from "@bugradar/shared";
 
+/** Page path for site findings; repository file (and line) for code findings. */
+function findingLocation(f: { category: string; url: string; metadata?: Record<string, unknown> }) {
+  const path = f.metadata?.path;
+  if (f.category === "repository" && typeof path === "string") {
+    const line = f.metadata?.line;
+    return typeof line === "number" ? `${path}:${line}` : path;
+  }
+  return pathOf(f.url);
+}
+
 import type { FindingRow } from "@/lib/data";
 import { timeAgo } from "@/lib/utils";
 
@@ -57,7 +67,7 @@ export function FindingsTable({
                   <span className="line-clamp-2">{f.title}</span>
                 </Link>
                 <p className="mt-0.5 truncate font-mono text-xs text-faint" title={f.url}>
-                  {pathOf(f.url)}
+                  {findingLocation(f)}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-faint">
                   {showWebsite && f.websites?.name ? `${f.websites.name}, ` : ""}

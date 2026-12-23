@@ -9,7 +9,7 @@ export interface ClaimedJob {
   scanId: string;
   userId: string;
   websiteId: string;
-  kind: "full" | "verification";
+  kind: "full" | "verification" | "repository";
   attempt: number;
   config: Record<string, unknown>;
   targetFindingId: string | null;
@@ -75,7 +75,7 @@ export class SupabaseQueue {
       scanId: String(row.scan_id),
       userId: String(row.user_id),
       websiteId: String(row.website_id),
-      kind: row.kind === "verification" ? "verification" : "full",
+      kind: row.kind === "verification" || row.kind === "repository" ? row.kind : "full",
       attempt: Number(row.attempt ?? 1),
       config: (row.config as Record<string, unknown>) ?? {},
       targetFindingId: row.target_finding_id ? String(row.target_finding_id) : null,
@@ -139,6 +139,23 @@ export class SupabaseQueue {
       total.stalePaths.push(...(result.stalePaths ?? []));
     }
     return total;
+  }
+
+  /**
+   * Resolves this repository's findings that the code check no longer saw
+   * (only for parts of the check that ran completely) and settles a fix
+   * verification. Returns { resolved, verification }.
+   */
+  finalizeRepositoryScan(
+    scanId: string,
+    filesComplete: boolean,
+    dependenciesChecked: boolean,
+  ): Promise<{ resolved: number; verification: string | null }> {
+    return this.rpc("finalize_repository_scan", {
+      p_scan_id: scanId,
+      p_files_complete: filesComplete,
+      p_dependencies_checked: dependenciesChecked,
+    });
   }
 
   finalizeVerification(scanId: string, reproduced: boolean | null): Promise<string> {

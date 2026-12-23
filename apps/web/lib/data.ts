@@ -7,6 +7,7 @@ import {
   type DeliveryStatus,
   type FindingFilters,
   type FindingStatus,
+  type PageMetrics,
   type ReportKind,
   type ScanKind,
   type ScanStatus,
@@ -52,6 +53,7 @@ export interface ScanProgressJson {
   pagesTested?: number;
   findings?: number;
   currentUrl?: string;
+  filesScanned?: number;
   attempt?: number;
   lastError?: string;
 }
@@ -83,6 +85,21 @@ export interface PageRow {
   load_ms: number | null;
   findings_count: number;
   depth: number;
+  metrics: PageMetrics | null;
+}
+
+export interface RepositoryRow {
+  id: string;
+  website_id: string;
+  provider: "github";
+  owner: string;
+  name: string;
+  verification_token: string;
+  verification_status: "pending" | "verified" | "failed";
+  verified_at: string | null;
+  last_checked_at: string | null;
+  last_error: string | null;
+  created_at: string;
 }
 
 export interface FindingRow {
@@ -194,11 +211,15 @@ export interface UsageInfo {
     max_pages_per_scan: number;
     max_concurrent_scans: number;
     min_minutes_between_scans: number;
+    max_repositories?: number;
+    max_repository_scans_per_day?: number;
   };
   websites: number;
   verifiedWebsites: number;
+  repositories?: number;
   scansToday: number;
   verificationScansToday: number;
+  repositoryScansToday?: number;
   activeScans: number;
 }
 
@@ -269,6 +290,31 @@ export async function listScans(
   return (data ?? []) as unknown as ScanRow[];
 }
 
+const REPOSITORY_COLUMNS =
+  "id, website_id, provider, owner, name, verification_token, verification_status, verified_at, last_checked_at, last_error, created_at";
+
+export async function listRepositories(websiteId?: string): Promise<RepositoryRow[]> {
+  const supabase = await db();
+  let query = supabase
+    .from("website_repositories")
+    .select(REPOSITORY_COLUMNS)
+    .order("created_at", { ascending: true })
+    .limit(50);
+  if (websiteId) query = query.eq("website_id", websiteId);
+  const { data } = await query;
+  return (data ?? []) as RepositoryRow[];
+}
+
+export async function getRepository(id: string): Promise<RepositoryRow | null> {
+  const supabase = await db();
+  const { data } = await supabase
+    .from("website_repositories")
+    .select(REPOSITORY_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+  return (data as RepositoryRow | null) ?? null;
+}
+
 export async function getScan(id: string): Promise<ScanRow | null> {
   const supabase = await db();
   const { data } = await supabase
@@ -283,7 +329,9 @@ export async function listScanPages(scanId: string): Promise<PageRow[]> {
   const supabase = await db();
   const { data } = await supabase
     .from("discovered_pages")
-    .select("id, url, status_code, title, tested, skip_reason, load_ms, findings_count, depth")
+    .select(
+      "id, url, status_code, title, tested, skip_reason, load_ms, findings_count, depth, metrics",
+    )
     .eq("scan_id", scanId)
     .order("tested", { ascending: false })
     .order("depth", { ascending: true })

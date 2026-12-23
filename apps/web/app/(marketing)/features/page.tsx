@@ -41,8 +41,9 @@ export default function FeaturesPage() {
           Everything a scan finds comes with proof
         </h1>
         <p className="mt-5 max-w-2xl text-lg leading-8 text-muted">
-          BugRadar combines a real browser, network monitoring, layout measurements and axe-core
-          accessibility rules, then turns the results into findings your team can reproduce.
+          BugRadar combines a real browser, network monitoring, layout and performance measurements,
+          axe-core accessibility rules, passive security-header checks and code checks for your
+          GitHub repository, then turns the results into findings your team can reproduce.
         </p>
       </section>
 

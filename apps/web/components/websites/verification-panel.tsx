@@ -6,7 +6,7 @@ import { Notice, Panel, PanelHeader } from "@/components/ui/primitives";
 import type { VerificationRow, WebsiteRow } from "@/lib/data";
 import { formatDateTime, timeAgo } from "@/lib/utils";
 
-function Snippet({ label, value }: { label: string; value: string }) {
+export function Snippet({ label, value }: { label: string; value: string }) {
   const id = `snippet-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   return (
     <div>

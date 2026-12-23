@@ -240,20 +240,61 @@ Limits live in the `plan_limits` table and are enforced inside SQL functions, so
 they cannot be bypassed by calling the API directly. The free private-beta plan:
 3 websites, 1 verified website, 10 scans and 20 verification scans per day, 25
 pages per scan, 1 active scan at a time and at least 2 minutes between scans of
-the same site.
+the same site; 3 connected repositories and 10 code checks per day.
+
+## Passive checks and code checks
+
+Full scans also run three passive checks, gated by `SCANNER_CHECK_*` (on by
+default) and switched on for exactly the matching category in a fix
+verification, so a verdict never comes from a check that didn't run:
+
+- **Security headers and TLS** (`detectors/security.ts`): main-document headers
+  from every tested page (`response.headersArray()`), cookie attributes (names
+  only), the certificate from the preflight request, one request to the http://
+  homepage (redirects followed only while plain HTTP and on the site), security.txt,
+  and a DOM probe for http:// resources on HTTPS pages.
+- **Performance** (`detectors/performance.ts`): an init script registers
+  PerformanceObservers before navigation; the probe reads FCP, LCP, CLS (session
+  windows) and TBT right after load and before axe or resizing; resource sizes come
+  from `request.sizes()`. Per-page metrics are stored in `discovered_pages.metrics`.
+- **SEO** (`detectors/seo.ts`): head tags per page, robots.txt, the sitemap (whose
+  same-site URLs join the crawl after the homepage's links), and canonical targets
+  checked with the safe link checker.
+
+Code checks are a third scan kind, `repository`, handled by the same worker and
+queue:
+
+1. The web app stores the repository (`website_repositories`) with a random
+   64-hex token. The user commits `bugradar-verification.txt` with that token; a
+   server action reads it from `raw.githubusercontent.com` with the SSRF-safe
+   fetcher and records the result with `record_repository_verification`
+   (service role only).
+2. `enqueue_repository_scan` checks ownership, verification, plan limits and
+   spacing, then queues a job with `{repositoryId, owner, name}`.
+3. The worker downloads the default-branch tarball through `safeFetch` (size and
+   time limits, redirects only to GitHub hosts), streams it through gunzip and a
+   tar reader in memory, and never writes or runs anything from it.
+4. Lockfiles are parsed for exact versions and looked up in batches at OSV.dev;
+   secret, code, configuration and workflow rules run over the text files.
+5. `finalize_repository_scan` resolves this repository's findings that were not
+   seen again, only for the parts that ran completely, and settles a
+   "Verify fix" request.
 
 ## Deliberate deviations from the brief
 
-| Brief                                                        | What was built                                                                                      | Why                                                                                                         |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` (legacy names still read as fallback) | Supabase is retiring the legacy keys; new projects only have the new ones                                   |
-| React Hook Form                                              | Server actions + `useActionState`                                                                   | Validation must happen on the server anyway; this ships less client JavaScript and works without JavaScript |
-| TanStack Table                                               | Server-rendered tables filtered by URL parameters                                                   | Lists are small and filtered server-side; no client table state needed                                      |
-| `lucide-react`                                               | Lucide icons via `react-icons/lu`                                                                   | Same icon set with a single pinned version; Next.js optimizes its imports                                   |
-| shadcn/ui CLI                                                | shadcn-style components written into `components/ui`                                                | Same ownership model (code lives in the repo) without generator setup                                       |
-| `SCANNER_WORKER_SECRET`                                      | Not used                                                                                            | The worker talks only to Supabase with the secret key; there is no worker HTTP API to protect               |
-| AI / email / GitHub variables                                | Omitted from `.env.example`                                                                         | Those Phase 2 features are not implemented; the brief asks to include only variables that are used          |
-| Lockfile pinned in repo                                      | Exact versions in `package.json` where it matters; lockfile created by the first `npm install`      | The build environment had no registry access; commit the generated `package-lock.json`                      |
+| Brief                                                        | What was built                                                                                                                       | Why                                                                                                                                                                 |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` (legacy names still read as fallback)                                  | Supabase is retiring the legacy keys; new projects only have the new ones                                                                                           |
+| React Hook Form                                              | Server actions + `useActionState`                                                                                                    | Validation must happen on the server anyway; this ships less client JavaScript and works without JavaScript                                                         |
+| TanStack Table                                               | Server-rendered tables filtered by URL parameters                                                                                    | Lists are small and filtered server-side; no client table state needed                                                                                              |
+| `lucide-react`                                               | Lucide icons via `react-icons/lu`                                                                                                    | Same icon set with a single pinned version; Next.js optimizes its imports                                                                                           |
+| shadcn/ui CLI                                                | shadcn-style components written into `components/ui`                                                                                 | Same ownership model (code lives in the repo) without generator setup                                                                                               |
+| `SCANNER_WORKER_SECRET`                                      | Not used                                                                                                                             | The worker talks only to Supabase with the secret key; there is no worker HTTP API to protect                                                                       |
+| AI / email / GitHub App variables                            | Omitted from `.env.example`                                                                                                          | Those features are not implemented; the brief asks to include only variables that are used                                                                          |
+| Lighthouse for performance                                   | Lab metrics collected in the scan's own Chromium visit (Performance APIs, network sizes), scored with Lighthouse's log-normal curves | Running Lighthouse means a second browser launch per page; reusing the visit keeps a scan light enough for an 8 GB machine. The score is labelled as BugRadar's own |
+| Semgrep for repository analysis                              | Built-in pattern rules for JS/TS, Python, PHP, Go, Ruby, Dockerfile, compose and GitHub Actions                                      | Semgrep's community rules are licensed for internal use only, not inside a hosted service                                                                           |
+| GitHub App for repositories                                  | Public repositories, ownership proven by committing a token file; GitHub App later                                                   | Works without any GitHub credentials; a GitHub App needs app registration and private-key handling first                                                            |
+| Lockfile pinned in repo                                      | Exact versions in `package.json` where it matters; lockfile created by the first `npm install`                                       | The build environment had no registry access; commit the generated `package-lock.json`                                                                              |
 
 ## Local development on an 8 GB MacBook
 

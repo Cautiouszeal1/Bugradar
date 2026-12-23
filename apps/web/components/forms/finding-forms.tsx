@@ -47,7 +47,7 @@ export function StatusForm({ findingId, status }: { findingId: string; status: F
       </div>
       {locked ? (
         <p className="text-sm text-muted">
-          A verification scan is deciding this finding&apos;s status.
+          A fix verification is deciding this finding&apos;s status.
         </p>
       ) : (
         <SubmitButton variant="secondary" size="sm" pendingLabel="Saving…">

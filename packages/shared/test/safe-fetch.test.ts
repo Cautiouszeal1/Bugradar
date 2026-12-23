@@ -167,3 +167,35 @@ describe("pinnedLookup", () => {
     expect(all).toEqual([null, [{ address: "93.184.215.14", family: 4 }]]);
   });
 });
+
+describe("safeFetch POST", () => {
+  it("sends a JSON body and repeats it on a 307 redirect", async () => {
+    const received: Array<{ method: string; url: string; body: string }> = [];
+    const server = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        received.push({ method: req.method ?? "", url: req.url ?? "", body });
+        if (req.url === "/old") return res.writeHead(307, { location: "/new" }).end();
+        res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const response = await safeFetch(`http://127.0.0.1:${port}/old`, {
+        method: "POST",
+        body: '{"q":1}',
+        headers: { "content-type": "application/json" },
+        policy: { allowedPorts: [port], allowLoopback: true },
+      });
+      expect(response.status).toBe(200);
+      expect(received).toEqual([
+        { method: "POST", url: "/old", body: '{"q":1}' },
+        { method: "POST", url: "/new", body: '{"q":1}' },
+      ]);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
+});

@@ -268,7 +268,11 @@ export function OverviewView({ data }: { data: OverviewData }) {
                       <p className="truncate text-sm font-semibold text-text">
                         {scan.websites?.name ?? "Website"}{" "}
                         <span className="font-normal text-faint">
-                          {scan.kind === "verification" ? "fix verification" : "full scan"}
+                          {scan.kind === "verification"
+                            ? "fix verification"
+                            : scan.kind === "repository"
+                              ? "code check"
+                              : "full scan"}
                         </span>
                       </p>
                       <p className="text-xs text-faint">{timeAgo(scan.requested_at)}</p>

@@ -26,8 +26,9 @@ export default function SecurityPage() {
           expire after a few minutes.
         </li>
         <li>
-          Cookies and authorization headers from scanned sites are never recorded. Tokens, keys,
-          email addresses and card numbers are masked before evidence is stored.
+          Cookie values and authorization headers from scanned sites are never recorded (cookie
+          checks keep only names and flags). Tokens, keys, email addresses and card numbers are
+          masked before evidence is stored.
         </li>
         <li>
           Privileged keys stay on the server and in the scan worker; the browser never receives
@@ -52,6 +53,11 @@ export default function SecurityPage() {
         <li>
           Scans are read-only, rate-limited per account and per website, and limited in pages, time
           and data transferred.
+        </li>
+        <li>
+          Code checks read only public repositories whose owner proved push access. The archive is
+          read in memory and never executed or written to disk, and committed secrets are reported
+          by type and line without storing them or trying them.
         </li>
       </ul>
       <p>

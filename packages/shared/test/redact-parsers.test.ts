@@ -24,6 +24,14 @@ describe("redaction", () => {
       "how-to-fix-layout-bugs-2026",
     );
   });
+  it("keeps commit SHAs in GitHub file links (public identifiers)", () => {
+    const sha = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
+    expect(redactUrl(`https://github.com/acme/shop/blob/${sha}/src/app.js#L4`)).toBe(
+      `https://github.com/acme/shop/blob/${sha}/src/app.js#L4`,
+    );
+    // Elsewhere a 40-character hex path segment may still be a token.
+    expect(redactUrl(`https://example.com/blob/${sha}/x`)).toContain("REDACTED");
+  });
   it("masks JWTs, API keys, bearer tokens, emails and card numbers in text", () => {
     const jwt =
       "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";

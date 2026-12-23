@@ -336,3 +336,211 @@ export interface AxeViolation {
   nodeCount: number;
   nodes: Array<{ target: string[]; html: string; failureSummary: string }>;
 }
+
+// ---------------------------------------------------------------------------
+// Performance (lab). The init script runs before any page script so the
+// observers see the whole load; the read probe runs right after load, before
+// any other check touches the page (resizing would add layout shifts).
+// ---------------------------------------------------------------------------
+export const PERF_INIT_SCRIPT = String.raw`(function () {
+  if (window.__bugradarPerf) return;
+  var store = { fcp: null, lcp: null, lcpSize: 0, lcpTag: null, lcpUrl: null, shifts: [], longTasks: [], observers: [] };
+  try {
+    Object.defineProperty(window, "__bugradarPerf", { value: store, enumerable: false, configurable: false, writable: false });
+  } catch (e) {
+    return;
+  }
+  function observe(type, callback) {
+    try {
+      var po = new PerformanceObserver(function (list) {
+        var entries = list.getEntries();
+        for (var i = 0; i < entries.length; i++) callback(entries[i]);
+      });
+      po.observe({ type: type, buffered: true });
+      store.observers.push({ po: po, cb: callback });
+    } catch (e) {}
+  }
+  observe("paint", function (e) { if (e.name === "first-contentful-paint") store.fcp = e.startTime; });
+  observe("largest-contentful-paint", function (e) {
+    store.lcp = e.renderTime || e.loadTime || e.startTime;
+    store.lcpSize = e.size || 0;
+    store.lcpTag = e.element ? e.element.tagName.toLowerCase() : null;
+    store.lcpUrl = e.url ? String(e.url).slice(0, 300) : null;
+  });
+  observe("layout-shift", function (e) {
+    if (store.shifts.length < 500) store.shifts.push({ v: e.value, t: e.startTime, i: !!e.hadRecentInput });
+  });
+  observe("longtask", function (e) {
+    if (store.longTasks.length < 500) store.longTasks.push({ s: e.startTime, d: e.duration });
+  });
+})();`;
+
+export interface PerfProbeResult {
+  supported: boolean;
+  fcpMs: number | null;
+  lcpMs: number | null;
+  lcpTag: string | null;
+  lcpUrl: string | null;
+  cls: number | null;
+  tbtMs: number | null;
+  ttfbMs: number | null;
+  domContentLoadedMs: number | null;
+  loadEventMs: number | null;
+  domNodes: number;
+  renderBlocking: string[];
+  oversizedImages: Array<{ src: string; natural: string; displayed: string }>;
+}
+
+export const PERF_READ_PROBE = String.raw`(function () {
+  var store = window.__bugradarPerf;
+  // Deliver entries the observers haven't processed yet, so the numbers don't race the read.
+  if (store) {
+    for (var o = 0; o < store.observers.length; o++) {
+      try {
+        var pending = store.observers[o].po.takeRecords();
+        for (var p = 0; p < pending.length; p++) store.observers[o].cb(pending[p]);
+      } catch (e) {}
+    }
+  }
+  var nav = (performance.getEntriesByType("navigation") || [])[0] || null;
+  var out = {
+    supported: !!store,
+    fcpMs: store && store.fcp != null ? Math.round(store.fcp) : null,
+    lcpMs: store && store.lcp != null ? Math.round(store.lcp) : null,
+    lcpTag: store ? store.lcpTag : null,
+    lcpUrl: store ? store.lcpUrl : null,
+    cls: null,
+    tbtMs: null,
+    ttfbMs: nav ? Math.round(nav.responseStart) : null,
+    domContentLoadedMs: nav && nav.domContentLoadedEventEnd ? Math.round(nav.domContentLoadedEventEnd) : null,
+    loadEventMs: nav && nav.loadEventEnd ? Math.round(nav.loadEventEnd) : null,
+    domNodes: document.getElementsByTagName("*").length,
+    renderBlocking: [],
+    oversizedImages: []
+  };
+  if (store) {
+    // CLS: largest session window (gap < 1 s, window < 5 s), ignoring shifts after input.
+    var best = 0, current = 0, first = 0, last = 0;
+    for (var i = 0; i < store.shifts.length; i++) {
+      var s = store.shifts[i];
+      if (s.i) continue;
+      if (current > 0 && s.t - last < 1000 && s.t - first < 5000) {
+        current += s.v;
+      } else {
+        current = s.v;
+        first = s.t;
+      }
+      last = s.t;
+      if (current > best) best = current;
+    }
+    out.cls = Math.round(best * 1000) / 1000;
+    // TBT: blocking part (over 50 ms) of long tasks after first contentful paint.
+    var from = store.fcp != null ? store.fcp : 0;
+    var tbt = 0;
+    for (var j = 0; j < store.longTasks.length; j++) {
+      var t = store.longTasks[j];
+      if (t.s + t.d <= from) continue;
+      var start = Math.max(t.s, from);
+      var blocking = t.s + t.d - start - 50;
+      if (blocking > 0) tbt += blocking;
+    }
+    out.tbtMs = Math.round(tbt);
+  }
+  var heads = document.head ? document.head.querySelectorAll("script[src]") : [];
+  for (var k = 0; k < heads.length && out.renderBlocking.length < 10; k++) {
+    var sc = heads[k];
+    var type = (sc.getAttribute("type") || "").toLowerCase();
+    if (sc.async || sc.defer || type === "module") continue;
+    out.renderBlocking.push(String(sc.src).slice(0, 300));
+  }
+  var images = document.images || [];
+  for (var m = 0; m < images.length && out.oversizedImages.length < 10; m++) {
+    var img = images[m];
+    if (!img.complete || !img.naturalWidth) continue;
+    var r = img.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) continue;
+    var dpr = window.devicePixelRatio || 1;
+    if (img.naturalWidth >= r.width * dpr * 2 && img.naturalHeight >= r.height * dpr * 2 && img.naturalWidth * img.naturalHeight > 400000) {
+      out.oversizedImages.push({
+        src: String(img.currentSrc || img.src).slice(0, 300),
+        natural: img.naturalWidth + "x" + img.naturalHeight,
+        displayed: Math.round(r.width) + "x" + Math.round(r.height)
+      });
+    }
+  }
+  return out;
+})()`;
+
+// ---------------------------------------------------------------------------
+// SEO and mixed content (read-only).
+// ---------------------------------------------------------------------------
+export interface SeoProbeResult {
+  title: string | null;
+  description: string | null;
+  canonicals: string[];
+  robots: string | null;
+  viewport: string | null;
+  h1Count: number;
+  lang: string | null;
+  ogTitle: boolean;
+  ogImage: boolean;
+  jsonLd: number;
+  jsonLdErrors: string[];
+}
+
+export const SEO_PROBE = String.raw`(function () {
+  function meta(name) {
+    var el = document.querySelector('meta[name="' + name + '" i]');
+    return el ? (el.getAttribute("content") || "") : null;
+  }
+  function prop(name) {
+    return !!document.querySelector('meta[property="' + name + '" i][content]');
+  }
+  var titleEl = document.querySelector("head title") || document.querySelector("title");
+  var canon = document.querySelectorAll('link[rel~="canonical" i][href]');
+  var canonicals = [];
+  for (var i = 0; i < canon.length && canonicals.length < 10; i++) canonicals.push(String(canon[i].href).slice(0, 500));
+  var errors = [];
+  var ld = document.querySelectorAll('script[type="application/ld+json" i]');
+  for (var j = 0; j < ld.length; j++) {
+    try { JSON.parse(ld[j].textContent || ""); } catch (e) { if (errors.length < 5) errors.push(String(e && e.message || e).slice(0, 160)); }
+  }
+  return {
+    title: titleEl ? (titleEl.textContent || "").replace(/\s+/g, " ").trim().slice(0, 300) : null,
+    description: meta("description") === null ? null : meta("description").replace(/\s+/g, " ").trim().slice(0, 400),
+    canonicals: canonicals,
+    robots: meta("robots"),
+    viewport: meta("viewport"),
+    h1Count: document.querySelectorAll("h1").length,
+    lang: document.documentElement.getAttribute("lang"),
+    ogTitle: prop("og:title"),
+    ogImage: prop("og:image"),
+    jsonLd: ld.length,
+    jsonLdErrors: errors
+  };
+})()`;
+
+export interface MixedContentProbeResult {
+  active: Array<{ tag: string; url: string }>;
+  passive: Array<{ tag: string; url: string }>;
+}
+
+export const MIXED_CONTENT_PROBE = String.raw`(function () {
+  var out = { active: [], passive: [] };
+  if (location.protocol !== "https:") return out;
+  function scan(selector, attr, bucket) {
+    var nodes = document.querySelectorAll(selector);
+    for (var i = 0; i < nodes.length && bucket.length < 20; i++) {
+      var value = nodes[i].getAttribute(attr) || "";
+      if (/^http:\/\//i.test(value.trim())) bucket.push({ tag: nodes[i].tagName.toLowerCase(), url: value.trim().slice(0, 300) });
+    }
+  }
+  scan("script[src]", "src", out.active);
+  scan('link[rel~="stylesheet" i][href]', "href", out.active);
+  scan("iframe[src]", "src", out.active);
+  scan("object[data]", "data", out.active);
+  scan("embed[src]", "src", out.active);
+  scan("img[src]", "src", out.passive);
+  scan("video[src], audio[src], source[src]", "src", out.passive);
+  return out;
+})()`;

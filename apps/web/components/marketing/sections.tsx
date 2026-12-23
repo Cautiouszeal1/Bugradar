@@ -85,19 +85,47 @@ export const CAPABILITIES: Array<{
     note: "Automated checks cover part of WCAG; manual review is still needed.",
   },
   {
-    name: "Performance & SEO",
-    checks: ["Lighthouse metrics (LCP, CLS, INP)", "Titles, descriptions and canonical tags"],
-    status: "later",
+    name: "Performance",
+    checks: [
+      "Largest Contentful Paint, layout shift and blocking time",
+      "Page weight, compression and caching",
+      "Oversized images and render-blocking scripts",
+      "A lab score per page and the slowest pages",
+    ],
+    status: "now",
+    note: "Lab measurements from BugRadar's browser; real visitors on phones are usually slower.",
   },
   {
-    name: "Security headers (passive)",
-    checks: ["HTTPS, HSTS, CSP and cookie flags", "Mixed content and security.txt validity"],
-    status: "later",
+    name: "SEO & sharing",
+    checks: [
+      "Missing, duplicate and overlong titles and descriptions",
+      "Canonical tags, noindex and the mobile viewport tag",
+      "robots.txt, the XML sitemap and structured data",
+      "Social preview (Open Graph) tags",
+    ],
+    status: "now",
+  },
+  {
+    name: "Security headers & TLS",
+    checks: [
+      "HTTPS, the http→https redirect and HSTS",
+      "Content-Security-Policy and clickjacking protection",
+      "Cookie flags, mixed content and certificate expiry",
+      "security.txt and version disclosure",
+    ],
+    status: "now",
+    note: "Passive only: nothing is attacked. A missing header is a hardening gap, not proof of a vulnerability.",
   },
   {
     name: "Code & dependencies",
-    checks: ["Semgrep and known-vulnerable packages for connected repositories"],
-    status: "later",
+    checks: [
+      "Dependencies with known vulnerabilities (OSV.dev)",
+      "Committed API keys, tokens and private keys",
+      "Risky code patterns, Dockerfiles and compose files",
+      "GitHub Actions script injection and unsafe triggers",
+    ],
+    status: "now",
+    note: "Public GitHub repositories you prove you can push to. Private repositories come later.",
   },
 ];
 
@@ -271,7 +299,7 @@ export const FAQ_ITEMS: Array<{ q: string; a: ReactNode }> = [
   },
   {
     q: "Is this a penetration test?",
-    a: "No. BugRadar runs safe, automated quality checks: broken pages, JavaScript errors, failed requests, layout problems and accessibility rules. It never attempts exploits, brute force or unauthorized access, and it can't promise to find every bug.",
+    a: "No. BugRadar runs safe, automated quality checks: broken pages, JavaScript errors, failed requests, layout, accessibility, performance and SEO problems, passive security-header checks and code checks of repositories you own. It never attempts exploits, brute force or unauthorized access, and it can't promise to find every bug.",
   },
   {
     q: "Will a scan change anything on my site?",

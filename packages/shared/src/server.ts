@@ -4,3 +4,4 @@ export * from "./net/safe-fetch";
 export * from "./utils/fingerprint";
 export { toPdf, toWinAnsi } from "./reports/pdf";
 export * from "./contacts/discover";
+export * from "./contacts/repository";

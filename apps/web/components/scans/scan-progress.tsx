@@ -3,17 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import type { ScanStatus } from "@bugradar/shared";
+import type { ScanKind, ScanStatus } from "@bugradar/shared";
 
 import { ScanStatusBadge } from "@/components/findings/badges";
 
 interface Snapshot {
   status: ScanStatus;
+  kind?: ScanKind;
   progress: {
     phase?: string;
     pagesTested?: number;
     pagesDiscovered?: number;
     findings?: number;
+    filesScanned?: number;
     currentUrl?: string;
     attempt?: number;
     lastError?: string;
@@ -23,11 +25,22 @@ interface Snapshot {
 
 const ACTIVE: ScanStatus[] = ["queued", "running", "cancel_requested"];
 
+// Code checks have no page count, so progress follows the phase.
+const REPOSITORY_STEP: Record<string, number> = {
+  downloading: 15,
+  reading_files: 45,
+  checking_dependencies: 75,
+  saving: 92,
+};
+
 const PHASES: Record<string, string> = {
   starting: "Starting the browser",
   preflight: "Checking the destination",
   crawling: "Testing pages",
   link_checks: "Checking links",
+  downloading: "Downloading the repository",
+  reading_files: "Reading files",
+  checking_dependencies: "Looking up known vulnerabilities",
   saving: "Saving findings",
   retrying: "Waiting to retry",
   done: "Finished",
@@ -62,11 +75,16 @@ export function ScanProgress({ scanId, initial }: { scanId: string; initial: Sna
     };
   }, [snapshot, scanId, router]);
 
+  const repository = snapshot.kind === "repository";
   const tested = snapshot.progress.pagesTested ?? 0;
   const discovered = snapshot.progress.pagesDiscovered ?? 0;
   const total = Math.max(1, Math.min(snapshot.maxPages, Math.max(discovered, tested)));
   const percent =
-    snapshot.status === "queued" ? 4 : Math.min(100, Math.round((tested / total) * 100));
+    snapshot.status === "queued"
+      ? 4
+      : repository
+        ? (REPOSITORY_STEP[snapshot.progress.phase ?? ""] ?? 8)
+        : Math.min(100, Math.round((tested / total) * 100));
   const phase =
     snapshot.status === "queued" && snapshot.progress.phase !== "retrying"
       ? "Waiting for a scanner"
@@ -84,8 +102,9 @@ export function ScanProgress({ scanId, initial }: { scanId: string; initial: Sna
           <span className="text-sm text-muted">{phase}</span>
         </div>
         <span className="text-sm tabular-nums text-muted">
-          {tested} of {Math.max(tested, discovered)} pages tested, {snapshot.progress.findings ?? 0}{" "}
-          findings so far
+          {repository
+            ? `${snapshot.progress.filesScanned ?? 0} files read, ${snapshot.progress.findings ?? 0} findings so far`
+            : `${tested} of ${Math.max(tested, discovered)} pages tested, ${snapshot.progress.findings ?? 0} findings so far`}
         </span>
       </div>
       <div

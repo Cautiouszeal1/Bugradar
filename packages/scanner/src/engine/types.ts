@@ -1,4 +1,4 @@
-import type { FindingInput, ScanKind, ScanSummary } from "@bugradar/shared";
+import type { FindingInput, PageMetrics, ScanKind, ScanSummary } from "@bugradar/shared";
 
 import type { EngineSettings } from "../config";
 
@@ -18,7 +18,15 @@ export interface ScanTarget {
   targetMetadata?: Record<string, unknown>;
 }
 
-export type ScanPhase = "preflight" | "crawling" | "link_checks" | "saving" | "done";
+export type ScanPhase =
+  | "preflight"
+  | "crawling"
+  | "link_checks"
+  | "downloading"
+  | "reading_files"
+  | "checking_dependencies"
+  | "saving"
+  | "done";
 
 export interface ScanProgress {
   phase: ScanPhase;
@@ -26,6 +34,8 @@ export interface ScanProgress {
   pagesTested: number;
   findings: number;
   currentUrl?: string;
+  /** Code checks: files read so far. */
+  filesScanned?: number;
 }
 
 export interface PageRecord {
@@ -39,6 +49,8 @@ export interface PageRecord {
   skipReason?: string;
   loadMs?: number;
   findingsCount: number;
+  /** Lab performance metrics (full scans with performance checks on). */
+  metrics?: PageMetrics;
 }
 
 /** A finding plus engine-side data the worker resolves before storing it. */
