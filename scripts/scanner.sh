@@ -53,7 +53,10 @@ ask_secret() {
   local prompt="$1" answer
   printf '%s: ' "$prompt" > /dev/tty
   stty -echo < /dev/tty 2>/dev/null || true
-  IFS= read -r answer < /dev/tty || fail "Setup needs a terminal to answer its questions."
+  if ! IFS= read -r answer < /dev/tty; then
+    stty echo < /dev/tty 2>/dev/null || true
+    fail "Setup needs a terminal to answer its questions."
+  fi
   stty echo < /dev/tty 2>/dev/null || true
   printf '\n' > /dev/tty
   printf '%s' "$answer"
