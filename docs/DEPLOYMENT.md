@@ -103,9 +103,9 @@ checks are the only network layer there. That is fine for scanning your own
 sites; for a shared or always-on scanner, use a Linux server with the firewall
 rules below. Phones and tablets can't run the scanner.
 
-The GitHub package is private the first time the workflow publishes it. Make it
-public once (GitHub, Packages, bugradar-scanner, Package settings, Change
-visibility) so the scripts can download it without signing in.
+The image is published as a public package linked to this repository, so the
+scripts download it without signing in. If a fork publishes it as private, make
+it public under Packages, bugradar-scanner, Package settings, Change visibility.
 
 ### Build and run
 
