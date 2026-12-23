@@ -56,7 +56,7 @@ export async function checkRepositoryOwnership(
     p_bucket: "repository_check",
     p_subject: user.id,
     p_window_seconds: 600,
-    p_max: 10,
+    p_max: 60,
   });
   if (allowed !== true)
     return {

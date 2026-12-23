@@ -53,6 +53,17 @@ export function VerificationPanel({
                   label="Record name (host)"
                   value={verificationRecordName(website.hostname)}
                 />
+                <p className="text-xs text-faint">
+                  Most providers (Namecheap, GoDaddy, Cloudflare, Vercel) add your domain to the
+                  host automatically, so enter only{" "}
+                  <code className="font-mono text-muted">
+                    {verificationRecordName(website.hostname).replace(
+                      new RegExp(`\\.?${registrableHint(website.hostname)}$`),
+                      "",
+                    ) || VERIFICATION.dnsRecordPrefix}
+                  </code>{" "}
+                  in the host field.
+                </p>
                 <Snippet
                   label="Record value"
                   value={`${VERIFICATION.txtValuePrefix}${pending.token}`}
@@ -107,4 +118,9 @@ export function VerificationPanel({
       </div>
     </Panel>
   );
+}
+
+/** Best guess at the part of the hostname a DNS provider appends (the last two labels). */
+function registrableHint(hostname: string): string {
+  return hostname.split(".").slice(-2).join(".").replace(/\./g, "\\.");
 }
