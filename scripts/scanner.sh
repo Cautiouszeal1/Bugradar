@@ -45,7 +45,7 @@ ask() {
   else
     printf '%s: ' "$prompt" > /dev/tty
   fi
-  IFS= read -r answer < /dev/tty || answer=""
+  IFS= read -r answer < /dev/tty || fail "Setup needs a terminal to answer its questions."
   printf '%s' "${answer:-$default}"
 }
 
@@ -53,7 +53,7 @@ ask_secret() {
   local prompt="$1" answer
   printf '%s: ' "$prompt" > /dev/tty
   stty -echo < /dev/tty 2>/dev/null || true
-  IFS= read -r answer < /dev/tty || answer=""
+  IFS= read -r answer < /dev/tty || fail "Setup needs a terminal to answer its questions."
   stty echo < /dev/tty 2>/dev/null || true
   printf '\n' > /dev/tty
   printf '%s' "$answer"
@@ -159,15 +159,22 @@ ensure_docker() {
 
 check_key() {
   # A harmless call only the secret key may make. It records one rate-limit event.
-  local url="$1" key="$2" body code
+  local url="$1" key="$2" body code reply
+  reply="$(mktemp)"
   body='{"p_bucket":"scanner_setup","p_subject":"key_check","p_window_seconds":60,"p_max":1000}'
-  code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+  code="$(curl -sS -o "$reply" -w '%{http_code}' --max-time 20 \
     -H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
     -X POST "$url/rest/v1/rpc/consume_rate_limit" --data "$body" 2>/dev/null || echo 000)"
   case "$code" in
-    200) return 0 ;;
+    200) rm -f "$reply"; return 0 ;;
     000) warn "Couldn't reach $url. Check your internet connection."; return 1 ;;
-    401|403) warn "Supabase refused this key (HTTP $code). Use the secret key, not the publishable one."; return 1 ;;
+    401|403)
+      if grep -qi "invalid api key\|unregistered api key\|no api key" "$reply" 2>/dev/null; then
+        warn "Supabase doesn't recognise this key. It may have been deleted, or it's from another project. Copy the secret key again with its copy button."
+      else
+        warn "Supabase refused this key (HTTP $code). Use the secret key, not the publishable one."
+      fi
+      rm -f "$reply"; return 1 ;;
     404) warn "Supabase answered 404. Run supabase/setup.sql in the SQL editor first."; return 1 ;;
     *) warn "Supabase answered HTTP $code."; return 1 ;;
   esac
@@ -292,7 +299,12 @@ cmd_setup() {
     case "$key" in
       "") warn "Nothing was pasted. Try again." ;;
       sb_publishable_*) warn "That's the publishable key. Copy the one under Secret keys (sb_secret_…)." ;;
-      sb_secret_*|eyJ*) if check_key "$supabase_url" "$key"; then ok "Key accepted"; break; fi ;;
+      *•*|*…*) warn "That's the hidden (dotted) version of the key. Use the copy button next to the secret key instead of selecting the text." ;;
+      sb_secret_*)
+        if [ "${#key}" -ne 41 ]; then
+          warn "That key is ${#key} characters long; a secret key is 41. Copy it again with the copy button next to it."
+        elif check_key "$supabase_url" "$key"; then ok "Key accepted"; break; fi ;;
+      eyJ*) if check_key "$supabase_url" "$key"; then ok "Key accepted"; break; fi ;;
       *) warn "That doesn't look like a Supabase secret key (sb_secret_…)." ;;
     esac
   done
